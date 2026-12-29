@@ -19,6 +19,13 @@
   const objMedium = document.getElementById('objMedium');
   const objHeavy = document.getElementById('objHeavy');
   const objQuantum = document.getElementById('objQuantum');
+  const hudCurrentOre = document.getElementById('hudCurrentOre');
+  const hudSeparated = document.getElementById('hudSeparated');
+  const hudCollector = document.getElementById('hudCollector');
+  const hudTimer = document.getElementById('hudTimer');
+  const hudLevelLabel = document.getElementById('hudLevelLabel');
+  const hudLevelPct = document.getElementById('hudLevelPct');
+  const hudLevelBar = document.getElementById('hudLevelBar');
 
   const startScreen = document.getElementById('startScreen');
   const pauseScreen = document.getElementById('pauseScreen');
@@ -168,6 +175,8 @@
   let alignmentTargetAngle = Math.PI * 1.5;
   let oreObjectiveComplete = false;
   let oreGoal = 3;
+  let elapsedTime = 0;
+  let currentOreName = 'NONE';
   let spawnTimer = 0;
   let collectibleTimer = 0;
 
@@ -384,6 +393,8 @@
     alignmentsDone = 0;
     alignmentTargetAngle = Math.PI * 1.5;
     oreObjectiveComplete = false;
+    elapsedTime = 0;
+    currentOreName = 'NONE';
     particles = [];
     popups = [];
     spawnTimer = 1.2;
@@ -528,7 +539,8 @@
 
   // --- Update Loop ---
   function update(dt) {
-    // Difficulty & Score
+    // Difficulty, Timer & Score
+    elapsedTime += dt;
     difficulty += dt * 0.025;
     ringSpeed = (0.42 + Math.min(0.65, (difficulty - 1) * 0.14)) + mouse.spinOffset;
     ringAngle += ringSpeed * dt;
@@ -839,6 +851,7 @@
 
       if (dist < c.radius + 18) {
         if (c.type === 'mixed') {
+          currentOreName = 'MIXED CLUSTER';
           shardsCollected++;
           combo = Math.min(8, combo + 1);
           comboTimer = 5.5;
@@ -873,6 +886,13 @@
           spawnBurst(itemX, itemY, '#e040fb', 10);
           sfx.pickup(true);
         } else if (c.type === 'ore_light' || c.type === 'ore_medium' || c.type === 'ore_heavy' || c.type === 'ore_quantum') {
+          const oreNames = {
+            ore_light: 'LIGHT ORE',
+            ore_medium: 'MEDIUM ORE',
+            ore_heavy: 'HEAVY ORE',
+            ore_quantum: 'QUANTUM ORE'
+          };
+          currentOreName = oreNames[c.type] || 'PURE ORE';
           shardsCollected++;
           collectorStorage[c.type] = (collectorStorage[c.type] || 0) + 1;
           const pts = 120 * combo;
@@ -974,6 +994,35 @@
     objMedium.textContent = `M ${Math.min(oreGoal, collectorStorage.ore_medium)}/${oreGoal}`;
     objHeavy.textContent = `H ${Math.min(oreGoal, collectorStorage.ore_heavy)}/${oreGoal}`;
     objQuantum.textContent = `Q ${Math.min(oreGoal, collectorStorage.ore_quantum)}/${oreGoal}`;
+
+    // Bottom HUD: Current Ore, Separated Ores, Collector Ores, Timer, Level Progress
+    hudCurrentOre.textContent = currentOreName;
+    const activeSeparated = collectibles.filter(
+      (c) => c.type === 'ore_light' || c.type === 'ore_medium' || c.type === 'ore_heavy' || c.type === 'ore_quantum'
+    ).length;
+    hudSeparated.textContent = activeSeparated;
+
+    const totalStored =
+      collectorStorage.ore_light +
+      collectorStorage.ore_medium +
+      collectorStorage.ore_heavy +
+      collectorStorage.ore_quantum;
+    hudCollector.textContent = totalStored;
+
+    const mins = Math.floor(elapsedTime / 60);
+    const secs = Math.floor(elapsedTime % 60);
+    hudTimer.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+    const typesCount = currentLevel >= 2 ? 4 : 3;
+    const cappedTotal =
+      Math.min(oreGoal, collectorStorage.ore_light) +
+      Math.min(oreGoal, collectorStorage.ore_medium) +
+      Math.min(oreGoal, collectorStorage.ore_heavy) +
+      (currentLevel >= 2 ? Math.min(oreGoal, collectorStorage.ore_quantum) : 0);
+    const pct = Math.round((cappedTotal / (oreGoal * typesCount)) * 100);
+    hudLevelLabel.textContent = `LVL ${currentLevel} PROGRESS`;
+    hudLevelPct.textContent = `${pct}%`;
+    hudLevelBar.style.width = `${pct}%`;
 
     phaseTimer.textContent = `${Math.ceil(phaseTimeLeft)}s`;
     if (isEclipse) {

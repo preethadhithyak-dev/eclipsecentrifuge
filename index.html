@@ -60,6 +60,34 @@
           <button id="pauseBtn" class="icon-btn" title="Pause (P)">⏸</button>
         </div>
       </div>
+
+      <div class="hud-bottom">
+        <div class="hud-chip">
+          <span class="label">CURRENT ORE</span>
+          <span id="hudCurrentOre" class="chip-val">NONE</span>
+        </div>
+        <div class="hud-chip">
+          <span class="label">SEPARATED</span>
+          <span id="hudSeparated" class="chip-val accent">0</span>
+        </div>
+        <div class="hud-chip">
+          <span class="label">COLLECTOR ORES</span>
+          <span id="hudCollector" class="chip-val">0</span>
+        </div>
+        <div class="hud-chip">
+          <span class="label">TIMER</span>
+          <span id="hudTimer" class="chip-val">00:00</span>
+        </div>
+        <div class="hud-chip progress-chip">
+          <div class="progress-head">
+            <span id="hudLevelLabel" class="label">LVL 1 PROGRESS</span>
+            <span id="hudLevelPct" class="label">0%</span>
+          </div>
+          <div class="bar-track">
+            <div id="hudLevelBar" class="bar-fill energy" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Start Screen -->
