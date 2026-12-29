@@ -46,17 +46,31 @@
   const finalShardsEl = document.getElementById('finalShards');
   const finalEclipsesEl = document.getElementById('finalEclipses');
 
-  // --- Audio Engine (Web Audio API) ---
+  // --- Audio Engine (Web Audio API with Bass Boost) ---
   class SoundEngine {
     constructor() {
       this.ctx = null;
+      this.master = null;
+      this.bassBoost = null;
       this.muted = false;
     }
 
     init() {
       if (!this.ctx) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) this.ctx = new AudioCtx();
+        if (AudioCtx) {
+          this.ctx = new AudioCtx();
+          this.bassBoost = this.ctx.createBiquadFilter();
+          this.bassBoost.type = 'lowshelf';
+          this.bassBoost.frequency.value = 115;
+          this.bassBoost.gain.value = 11; // +11 dB bass boost
+
+          this.master = this.ctx.createGain();
+          this.master.gain.value = 0.85;
+
+          this.bassBoost.connect(this.master);
+          this.master.connect(this.ctx.destination);
+        }
       }
       if (this.ctx && this.ctx.state === 'suspended') {
         this.ctx.resume();
@@ -64,7 +78,7 @@
     }
 
     playTone(freq, duration, type = 'sine', volume = 0.12, slideTo = null) {
-      if (this.muted || !this.ctx) return;
+      if (this.muted || !this.ctx || !this.bassBoost) return;
       const now = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
@@ -76,22 +90,25 @@
       gain.gain.setValueAtTime(volume, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this.bassBoost);
       osc.start(now);
       osc.stop(now + duration);
     }
 
     jump() {
       this.playTone(220, 0.16, 'triangle', 0.14, 480);
+      this.playTone(90, 0.18, 'sine', 0.16, 45);
     }
 
     dash() {
-      this.playTone(520, 0.2, 'sawtooth', 0.1, 180);
+      this.playTone(520, 0.2, 'sawtooth', 0.1, 160);
+      this.playTone(75, 0.24, 'sine', 0.22, 35);
     }
 
     pickup(isCorona = false) {
       if (isCorona) {
-        this.playTone(660, 0.12, 'sine', 0.14, 990);
+        this.playTone(660, 0.12, 'sine', 0.13, 990);
+        this.playTone(110, 0.16, 'triangle', 0.15, 65);
         setTimeout(() => this.playTone(990, 0.16, 'sine', 0.12, 1320), 60);
       } else {
         this.playTone(520, 0.12, 'triangle', 0.12, 780);
@@ -99,14 +116,18 @@
     }
 
     hit() {
-      this.playTone(140, 0.28, 'sawtooth', 0.2, 45);
+      this.playTone(140, 0.3, 'sawtooth', 0.2, 40);
+      this.playTone(65, 0.38, 'sine', 0.28, 28);
     }
 
     eclipseShift(toEclipse) {
       if (toEclipse) {
-        this.playTone(180, 0.55, 'sine', 0.14, 90);
+        // Horror-themed deep sub-bass drop
+        this.playTone(75, 0.85, 'sawtooth', 0.16, 30);
+        this.playTone(55, 0.95, 'sine', 0.26, 26);
       } else {
         this.playTone(240, 0.45, 'triangle', 0.12, 420);
+        this.playTone(95, 0.4, 'sine', 0.16, 140);
       }
     }
   }
@@ -1200,6 +1221,15 @@
     }
     ctx.globalAlpha = 1;
 
+    // Horror-themed Eclipse Vignette
+    if (eclipseBlend > 0.05) {
+      const vig = ctx.createRadialGradient(cx, cy, ringRadius * 0.65, cx, cy, Math.max(width, height) * 0.72);
+      vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      vig.addColorStop(1, `rgba(65, 5, 25, ${eclipseBlend * 0.55})`);
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, width, height);
+    }
+
     ctx.restore();
   }
 
@@ -1229,6 +1259,15 @@
     ctx.beginPath();
     ctx.arc(mx, my, 5, 0, Math.PI * 2);
     ctx.fill();
+    // Horror-themed Eclipse Vignette
+    if (eclipseBlend > 0.05) {
+      const vig = ctx.createRadialGradient(cx, cy, ringRadius * 0.65, cx, cy, Math.max(width, height) * 0.72);
+      vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      vig.addColorStop(1, `rgba(65, 5, 25, ${eclipseBlend * 0.55})`);
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, width, height);
+    }
+
     ctx.restore();
   }
 
@@ -1292,6 +1331,15 @@
     ctx.beginPath();
     ctx.arc(0, 0, domeR, 0, Math.PI * 2);
     ctx.stroke();
+    // Horror-themed Eclipse Vignette
+    if (eclipseBlend > 0.05) {
+      const vig = ctx.createRadialGradient(cx, cy, ringRadius * 0.65, cx, cy, Math.max(width, height) * 0.72);
+      vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      vig.addColorStop(1, `rgba(65, 5, 25, ${eclipseBlend * 0.55})`);
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, width, height);
+    }
+
     ctx.restore();
   }
 
@@ -1365,21 +1413,45 @@
       ctx.stroke();
       ctx.setLineDash([]);
     }
+    // Horror-themed Eclipse Vignette
+    if (eclipseBlend > 0.05) {
+      const vig = ctx.createRadialGradient(cx, cy, ringRadius * 0.65, cx, cy, Math.max(width, height) * 0.72);
+      vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      vig.addColorStop(1, `rgba(65, 5, 25, ${eclipseBlend * 0.55})`);
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, width, height);
+    }
+
     ctx.restore();
   }
 
   function drawEclipseCore() {
     const sunR = 36;
-    // Corona glow
-    const glowR = sunR * (2.3 + eclipseBlend * 0.9);
+    const nowSec = performance.now() * 0.001;
+
+    // Horror-themed crimson/amber corona glow during eclipse
+    const glowR = sunR * (2.3 + eclipseBlend * 1.15);
     const corona = ctx.createRadialGradient(cx, cy, sunR * 0.7, cx, cy, glowR);
-    corona.addColorStop(0, `rgba(255, 183, 77, ${0.85 - eclipseBlend * 0.2})`);
-    corona.addColorStop(0.5, `rgba(255, 111, 0, ${0.35 + eclipseBlend * 0.25})`);
+    corona.addColorStop(0, isEclipse ? 'rgba(255, 61, 0, 0.9)' : `rgba(255, 183, 77, ${0.85 - eclipseBlend * 0.2})`);
+    corona.addColorStop(0.5, isEclipse ? 'rgba(136, 14, 79, 0.55)' : `rgba(255, 111, 0, ${0.35 + eclipseBlend * 0.25})`);
     corona.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = corona;
     ctx.beginPath();
     ctx.arc(cx, cy, glowR, 0, Math.PI * 2);
     ctx.fill();
+
+    // Spinning observatory aperture ring around the eclipse core
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(nowSec * 0.8);
+    ctx.strokeStyle = isEclipse ? 'rgba(255, 82, 82, 0.45)' : 'rgba(255, 209, 128, 0.35)';
+    ctx.setLineDash([8, 8]);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, sunR + 14, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
 
     // Sun disc
     ctx.fillStyle = '#ff9800';
@@ -1424,6 +1496,15 @@
       ctx.moveTo(Math.cos(a) * ringRadius, Math.sin(a) * ringRadius);
       ctx.lineTo(Math.cos(a) * (ringRadius + 16), Math.sin(a) * (ringRadius + 16));
       ctx.stroke();
+    }
+
+    // Horror-themed Eclipse Vignette
+    if (eclipseBlend > 0.05) {
+      const vig = ctx.createRadialGradient(cx, cy, ringRadius * 0.65, cx, cy, Math.max(width, height) * 0.72);
+      vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      vig.addColorStop(1, `rgba(65, 5, 25, ${eclipseBlend * 0.55})`);
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, width, height);
     }
 
     ctx.restore();
@@ -1487,6 +1568,15 @@
     if (player.currentPlatform && player.currentPlatform !== 'rim') {
       ctx.fillStyle = '#69f0ae';
       ctx.fillRect(-6, -1, 12, 2);
+    }
+
+    // Horror-themed Eclipse Vignette
+    if (eclipseBlend > 0.05) {
+      const vig = ctx.createRadialGradient(cx, cy, ringRadius * 0.65, cx, cy, Math.max(width, height) * 0.72);
+      vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      vig.addColorStop(1, `rgba(65, 5, 25, ${eclipseBlend * 0.55})`);
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, width, height);
     }
 
     ctx.restore();
