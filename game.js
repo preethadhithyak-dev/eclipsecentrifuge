@@ -689,11 +689,15 @@
       }
     }
 
-    // Update Collectibles
+    // Update Collectibles (including spin-driven centrifugal ore separation)
+    const spinStrength = 1.2 + Math.abs(ringSpeed) * 2.5;
     for (let i = collectibles.length - 1; i >= 0; i--) {
       const c = collectibles[i];
       c.life -= dt;
       c.pulse += dt * 4;
+      if (c.targetR !== undefined) {
+        c.r += (c.targetR - c.r) * Math.min(1, dt * spinStrength * (c.mass || 1));
+      }
       if (c.life <= 0) {
         collectibles.splice(i, 1);
         continue;
@@ -709,29 +713,49 @@
           shardsCollected++;
           combo = Math.min(8, combo + 1);
           comboTimer = 5.5;
-          const pts = 150 * combo;
+          const pts = 100 * combo;
           score += pts;
-          player.energy = Math.min(100, player.energy + 15);
-          addPopup(itemX, itemY, `SEPARATED +${pts}`, '#e040fb');
-          // Separate into 3 distinct colored particle streams
-          const sepColors = ['#40c4ff', '#e040fb', '#ffd180'];
-          sepColors.forEach((col, idx) => {
-            const a = (idx / 3) * Math.PI * 2 + player.angle;
-            for (let k = 0; k < 5; k++) {
-              particles.push({
-                x: itemX,
-                y: itemY,
-                vx: Math.cos(a + (Math.random() - 0.5) * 0.3) * (110 + k * 22),
-                vy: Math.sin(a + (Math.random() - 0.5) * 0.3) * (110 + k * 22),
-                life: 0.55,
-                maxLife: 0.55,
-                size: 3.5,
-                color: col
-              });
-            }
+          player.energy = Math.min(100, player.energy + 12);
+          addPopup(itemX, itemY, `SPIN SEPARATING!`, '#e040fb');
+
+          // Spin-driven centrifugal separation into 3 ore densities
+          const oreSpecs = [
+            { type: 'ore_light', color: '#40c4ff', targetFactor: 0.45, mass: 0.6 },
+            { type: 'ore_medium', color: '#e040fb', targetFactor: 0.72, mass: 1.0 },
+            { type: 'ore_heavy', color: '#ffd180', targetFactor: 0.96, mass: 1.5 }
+          ];
+          oreSpecs.forEach((ore, idx) => {
+            collectibles.push({
+              type: ore.type,
+              color: ore.color,
+              relAngle: c.relAngle + (idx - 1) * 0.28,
+              r: c.r,
+              targetR: ringRadius * ore.targetFactor,
+              mass: ore.mass,
+              radius: 8,
+              pulse: idx * 1.2,
+              life: 10
+            });
           });
+
+          spawnBurst(itemX, itemY, '#e040fb', 10);
           sfx.pickup(true);
-        } else if (c.type === 'corona') {
+        } else if (c.type === 'ore_light' || c.type === 'ore_medium' || c.type === 'ore_heavy') {
+          shardsCollected++;
+          const pts = 120 * combo;
+          score += pts;
+          player.energy = Math.min(100, player.energy + 10);
+          addPopup(itemX, itemY, `PURE ORE +${pts}`, c.color);
+          spawnBurst(itemX, itemY, c.color, 10);
+          sfx.pickup(true);
+        } else if (c.type === 'ore_light' || c.type === 'ore_medium' || c.type === 'ore_heavy') {
+        ctx.shadowColor = c.color;
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = c.color;
+        ctx.beginPath();
+        ctx.arc(0, 0, rPulse * 0.85, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (c.type === 'corona') {
           shardsCollected++;
           combo = Math.min(8, combo + 1);
           comboTimer = 5.5;
@@ -874,6 +898,13 @@
           ctx.arc(ox, oy, 4.8, 0, Math.PI * 2);
           ctx.fill();
         }
+      } else if (c.type === 'ore_light' || c.type === 'ore_medium' || c.type === 'ore_heavy') {
+        ctx.shadowColor = c.color;
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = c.color;
+        ctx.beginPath();
+        ctx.arc(0, 0, rPulse * 0.85, 0, Math.PI * 2);
+        ctx.fill();
       } else if (c.type === 'corona') {
         ctx.shadowColor = '#ffb74d';
         ctx.shadowBlur = 14;
