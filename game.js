@@ -475,6 +475,8 @@
     addPopup(cx, cy - 45, 'LEVEL 2: EXPANDED OBSERVATORY!', '#69f0ae');
     sfx.eclipseShift(false);
   }
+
+  function gameOver() {
     gameState = 'gameover';
     hud.classList.add('hidden');
     gameOverScreen.classList.remove('hidden');
