@@ -116,6 +116,13 @@
 
   // Input state
   const keys = Object.create(null);
+  const mouse = {
+    down: false,
+    x: 0,
+    y: 0,
+    targetAngle: 0,
+    spinOffset: 0 // adjusted via mouse wheel
+  };
 
   // World & Eclipse state
   let ringAngle = 0;
@@ -263,6 +270,40 @@
   window.addEventListener('keyup', (e) => {
     keys[e.code] = false;
   });
+
+  // --- Mouse Controls ---
+  canvas.addEventListener('mousedown', (e) => {
+    if (gameState !== 'playing') return;
+    if (e.button === 0) {
+      mouse.down = true;
+      mouse.x = e.clientX;
+      mouse.y = e.clientY;
+      mouse.targetAngle = Math.atan2(mouse.y - cy, mouse.x - cx);
+    } else if (e.button === 2) {
+      triggerDash();
+    }
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    mouse.x = e.clientX;
+    mouse.y = e.clientY;
+    if (mouse.down) {
+      mouse.targetAngle = Math.atan2(mouse.y - cy, mouse.x - cx);
+    }
+  });
+
+  window.addEventListener('mouseup', (e) => {
+    if (e.button === 0) mouse.down = false;
+  });
+
+  canvas.addEventListener('wheel', (e) => {
+    if (gameState !== 'playing') return;
+    e.preventDefault();
+    // Adjust centrifuge rotation speed & direction
+    mouse.spinOffset = Math.max(-1.2, Math.min(1.2, mouse.spinOffset - Math.sign(e.deltaY) * 0.15));
+  }, { passive: false });
+
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
   // --- UI Buttons ---
   startBtn.addEventListener('click', startGame);
@@ -436,7 +477,7 @@
   function update(dt) {
     // Difficulty & Score
     difficulty += dt * 0.025;
-    ringSpeed = 0.42 + Math.min(0.65, (difficulty - 1) * 0.14);
+    ringSpeed = (0.42 + Math.min(0.65, (difficulty - 1) * 0.14)) + mouse.spinOffset;
     ringAngle += ringSpeed * dt;
     score += dt * 15 * combo;
 
@@ -472,6 +513,12 @@
     let moveDir = 0;
     if (left) moveDir -= 1;
     if (right) moveDir += 1;
+    if (moveDir === 0 && mouse.down) {
+      const angleDiff = Math.atan2(Math.sin(mouse.targetAngle - player.angle), Math.cos(mouse.targetAngle - player.angle));
+      if (Math.abs(angleDiff) > 0.05) {
+        moveDir = Math.sign(angleDiff);
+      }
+    }
     if (moveDir !== 0) player.facing = moveDir;
 
     const dashMult = player.dashTimer > 0 ? 2.3 : 1;
