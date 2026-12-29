@@ -207,9 +207,9 @@
 
   function initPlatforms() {
     platforms = [
-      { angle: 0, span: 0.48, rFactor: 0.62, speed: -0.35 },
-      { angle: (Math.PI * 2) / 3, span: 0.48, rFactor: 0.62, speed: -0.35 },
-      { angle: (Math.PI * 4) / 3, span: 0.48, rFactor: 0.62, speed: -0.35 }
+      { angle: 0, span: 0.48, rFactor: 0.62, speed: -0.35, unstable: false },
+      { angle: (Math.PI * 2) / 3, span: 0.48, rFactor: 0.62, speed: -0.35, unstable: true, triggered: false, crumbleTimer: 2.0, crumbled: false, respawnTimer: 0 },
+      { angle: (Math.PI * 4) / 3, span: 0.48, rFactor: 0.62, speed: -0.35, unstable: true, triggered: false, crumbleTimer: 2.0, crumbled: false, respawnTimer: 0 }
     ];
   }
 
@@ -560,9 +560,33 @@
       : (player.currentPlatform ? player.currentPlatform.speed : ringSpeed * 0.25);
     player.angle += (player.vAngle + platformSpin) * dt;
 
-    // Rotate inner circular platforms
+    // Rotate & update inner circular platforms (including unstable tiles)
     for (const plat of platforms) {
       plat.angle += plat.speed * dt;
+      if (plat.unstable) {
+        if (plat.crumbled) {
+          plat.respawnTimer -= dt;
+          if (plat.respawnTimer <= 0) {
+            plat.crumbled = false;
+            plat.triggered = false;
+            plat.crumbleTimer = 2.0;
+          }
+        } else if (plat.triggered) {
+          plat.crumbleTimer -= dt;
+          if (plat.crumbleTimer <= 0) {
+            plat.crumbled = true;
+            plat.respawnTimer = 4.5;
+            if (player.currentPlatform === plat) {
+              player.currentPlatform = null;
+              player.vr = 60;
+            }
+            const pxC = cx + Math.cos(plat.angle) * (ringRadius * plat.rFactor);
+            const pyC = cy + Math.sin(plat.angle) * (ringRadius * plat.rFactor);
+            spawnBurst(pxC, pyC, '#ff7043', 14);
+            sfx.hit();
+          }
+        }
+      }
     }
 
     // Radial physics (Centrifugal pull outward toward rim)
@@ -596,6 +620,7 @@
       // Check landing on inner circular platforms
       if (player.vr > 0) {
         for (const plat of platforms) {
+          if (plat.crumbled) continue;
           const platR = ringRadius * plat.rFactor;
           if (prevR <= platR && player.r >= platR) {
             const diff = Math.atan2(Math.sin(player.angle - plat.angle), Math.cos(player.angle - plat.angle));
@@ -603,10 +628,14 @@
               player.r = platR;
               player.vr = 0;
               player.currentPlatform = plat;
+              if (plat.unstable && !plat.triggered) {
+                plat.triggered = true;
+                plat.crumbleTimer = 2.0;
+              }
               spawnBurst(
                 cx + Math.cos(player.angle) * player.r,
                 cy + Math.sin(player.angle) * player.r,
-                '#69f0ae',
+                plat.unstable ? '#ffb74d' : '#69f0ae',
                 8
               );
               break;
@@ -1087,16 +1116,25 @@
     ctx.save();
     ctx.translate(cx, cy);
     for (const plat of platforms) {
-      const r = ringRadius * plat.rFactor;
+      if (plat.crumbled) continue;
+      const jitter = plat.triggered ? (Math.random() - 0.5) * 3 : 0;
+      const r = ringRadius * plat.rFactor + jitter;
       const startA = plat.angle - plat.span * 0.5;
       const endA = plat.angle + plat.span * 0.5;
 
-      ctx.strokeStyle = isEclipse ? '#b388ff' : '#69f0ae';
+      if (plat.unstable) {
+        ctx.strokeStyle = plat.triggered ? '#ff5252' : '#ffb74d';
+        ctx.setLineDash([10, 6]);
+      } else {
+        ctx.strokeStyle = isEclipse ? '#b388ff' : '#69f0ae';
+        ctx.setLineDash([]);
+      }
       ctx.lineWidth = 6;
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.arc(0, 0, r, startA, endA);
       ctx.stroke();
+      ctx.setLineDash([]);
     }
     ctx.restore();
   }
