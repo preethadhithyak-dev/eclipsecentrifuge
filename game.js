@@ -151,6 +151,11 @@
   let popups = [];
   let hazards = [];
   let collectibles = [];
+  let penumbras = [
+    { angle: 0, span: 0.75, speed: 0.28 },
+    { angle: Math.PI, span: 0.65, speed: -0.22 }
+  ];
+  let inPenumbra = false;
   let collectorStorage = { ore_light: 0, ore_medium: 0, ore_heavy: 0 };
   let spawnTimer = 0;
   let collectibleTimer = 0;
@@ -531,9 +536,19 @@
     if (player.dashTimer > 0) player.dashTimer -= dt;
     if (player.invulnTimer > 0) player.invulnTimer -= dt;
 
-    // Energy regeneration in Solar Phase, drain slightly if using thrusters
+    // Update Penumbra Shadow Zones
+    inPenumbra = false;
+    for (const pen of penumbras) {
+      pen.angle += pen.speed * dt;
+      const diff = Math.atan2(Math.sin(player.angle - pen.angle), Math.cos(player.angle - pen.angle));
+      if (Math.abs(diff) <= pen.span * 0.5) {
+        inPenumbra = true;
+      }
+    }
+
+    // Energy regeneration in Solar Phase (halved inside creeping penumbra)
     if (!isEclipse) {
-      player.energy = Math.min(100, player.energy + dt * 12);
+      player.energy = Math.min(100, player.energy + dt * (inPenumbra ? 5 : 12));
     } else {
       player.energy = Math.min(100, player.energy + dt * 3);
     }
@@ -915,6 +930,7 @@
     // Centrifuge Ring & Inner Circular Platforms
     drawCentrifugeRing();
     drawCircularPlatforms();
+    drawPenumbras(nowSec);
 
     // Collectibles
     for (const c of collectibles) {
@@ -1034,6 +1050,36 @@
     ctx.globalAlpha = 1;
 
     ctx.restore();
+  }
+
+  function drawPenumbras(nowSec) {
+    const outerR = ringRadius + 62;
+    for (const pen of penumbras) {
+      const startA = pen.angle - pen.span * 0.5;
+      const endA = pen.angle + pen.span * 0.5;
+
+      // Moving shadow zone wedge
+      ctx.save();
+      ctx.translate(cx, cy);
+      const grad = ctx.createRadialGradient(0, 0, 50, 0, 0, outerR);
+      grad.addColorStop(0, 'rgba(5, 4, 15, 0.25)');
+      grad.addColorStop(1, 'rgba(5, 4, 15, 0.72)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, outerR, startA, endA);
+      ctx.closePath();
+      ctx.fill();
+
+      // Warning indicator arc on the rim
+      const warnPulse = 0.45 + 0.45 * Math.sin(nowSec * 6);
+      ctx.strokeStyle = `rgba(255, 112, 67, ${warnPulse})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, ringRadius + 10, startA, endA);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   function drawObservatoryDome() {
@@ -1209,10 +1255,11 @@
     // Align vehicle tangent to the ring with smooth tilt
     ctx.rotate(player.angle + Math.PI / 2 + player.tilt);
 
-    // Headlight cone during Eclipse
-    if (eclipseBlend > 0.15) {
+    // Headlight cone during Eclipse or inside Creeping Penumbra
+    const lightIntensity = Math.max(eclipseBlend, inPenumbra ? 0.75 : 0);
+    if (lightIntensity > 0.15) {
       ctx.save();
-      ctx.globalAlpha = eclipseBlend * 0.32;
+      ctx.globalAlpha = lightIntensity * 0.34;
       const cone = ctx.createLinearGradient(0, 0, player.facing * 150, -30);
       cone.addColorStop(0, '#fff59d');
       cone.addColorStop(1, 'rgba(255, 245, 157, 0)');
