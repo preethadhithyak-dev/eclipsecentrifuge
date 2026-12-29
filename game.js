@@ -154,6 +154,7 @@
     vr: 0,
     vAngle: 0,
     onRim: true,
+    currentPlatform: 'rim', // 'rim' | platform object | null
     hull: 100,
     energy: 100,
     dashTimer: 0,
@@ -235,7 +236,8 @@
     } else if ((code === 'ShiftLeft' || code === 'ShiftRight') && gameState === 'playing') {
       triggerDash();
     } else if ((code === 'KeyW' || code === 'ArrowUp' || code === 'Space') && gameState === 'playing') {
-      if (player.onRim) {
+      if (player.currentPlatform !== null) {
+        player.currentPlatform = null;
         player.onRim = false;
         player.vr = -310; // jump inward toward center
         sfx.jump();
@@ -247,7 +249,11 @@
         );
       }
     } else if ((code === 'KeyS' || code === 'ArrowDown') && gameState === 'playing') {
-      if (!player.onRim) {
+      if (player.currentPlatform && player.currentPlatform !== 'rim') {
+        // Drop off inner circular platform toward outer rim
+        player.currentPlatform = null;
+        player.vr = 180;
+      } else if (player.currentPlatform === null) {
         player.vr = Math.max(player.vr, 420); // mag-slam outward to rim
       }
     }
@@ -296,6 +302,7 @@
     player.vr = 0;
     player.vAngle = 0;
     player.onRim = true;
+    player.currentPlatform = 'rim';
     player.hull = 100;
     player.energy = 100;
     player.dashTimer = 0;
@@ -476,12 +483,35 @@
       player.energy = Math.min(100, player.energy + dt * 3);
     }
 
-    const angularSpeed = (2.15 * dashMult) * (player.onRim ? 1 : 0.85);
-    player.angle += (moveDir * angularSpeed + ringSpeed * (player.onRim ? 1 : 0.25)) * dt;
+    const angularSpeed = (2.15 * dashMult) * (player.currentPlatform ? 1 : 0.85);
+    const platformSpin = player.currentPlatform === 'rim'
+      ? ringSpeed
+      : (player.currentPlatform ? player.currentPlatform.speed : ringSpeed * 0.25);
+    player.angle += (moveDir * angularSpeed + platformSpin) * dt;
+
+    // Rotate inner circular platforms
+    for (const plat of platforms) {
+      plat.angle += plat.speed * dt;
+    }
 
     // Radial physics (Centrifugal pull outward toward rim)
     player.thrusterOn = false;
-    if (!player.onRim) {
+    if (player.currentPlatform === 'rim') {
+      player.r = ringRadius;
+      player.onRim = true;
+    } else if (player.currentPlatform) {
+      // Riding on an inner circular observatory platform
+      const plat = player.currentPlatform;
+      player.r = ringRadius * plat.rFactor;
+      player.onRim = false;
+      const diff = Math.atan2(Math.sin(player.angle - plat.angle), Math.cos(player.angle - plat.angle));
+      if (Math.abs(diff) > plat.span * 0.5) {
+        // Drove off the edge of the circular platform
+        player.currentPlatform = null;
+        player.vr = 40;
+      }
+    } else {
+      player.onRim = false;
       if (up && player.energy > 0) {
         player.vr -= 460 * dt; // thruster pushes inward
         player.energy = Math.max(0, player.energy - dt * 18);
@@ -500,12 +530,12 @@
             const diff = Math.atan2(Math.sin(player.angle - plat.angle), Math.cos(player.angle - plat.angle));
             if (Math.abs(diff) <= plat.span * 0.5) {
               player.r = platR;
-              player.vr = -210; // bounce/boost off circular platform
-              sfx.jump();
+              player.vr = 0;
+              player.currentPlatform = plat;
               spawnBurst(
                 cx + Math.cos(player.angle) * player.r,
                 cy + Math.sin(player.angle) * player.r,
-                '#82b1ff',
+                '#69f0ae',
                 8
               );
               break;
@@ -526,14 +556,8 @@
         player.r = ringRadius;
         player.vr = 0;
         player.onRim = true;
+        player.currentPlatform = 'rim';
       }
-    } else {
-      player.r = ringRadius;
-    }
-
-    // Rotate inner circular platforms
-    for (const plat of platforms) {
-      plat.angle += plat.speed * dt;
     }
 
     const px = cx + Math.cos(player.angle) * player.r;
@@ -1029,6 +1053,12 @@
     ctx.arc(-8, -2, 4, 0, Math.PI * 2);
     ctx.arc(8, -2, 4, 0, Math.PI * 2);
     ctx.fill();
+
+    // Mag-lock indicator when riding on a circular platform
+    if (player.currentPlatform && player.currentPlatform !== 'rim') {
+      ctx.fillStyle = '#69f0ae';
+      ctx.fillRect(-6, -1, 12, 2);
+    }
 
     ctx.restore();
   }
