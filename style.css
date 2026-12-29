@@ -83,6 +83,31 @@ html, body {
   color: #ffb74d;
 }
 
+.hud-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.objective-pill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(10, 15, 28, 0.78);
+  border: 1px solid rgba(110, 168, 254, 0.25);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+}
+
+.obj-label { color: #8b9bb4; }
+.obj-cyan { color: #40c4ff; }
+.obj-magenta { color: #e040fb; }
+.obj-gold { color: #ffd180; }
+
 /* Eclipse Phase Indicator */
 #eclipse-indicator {
   display: flex;

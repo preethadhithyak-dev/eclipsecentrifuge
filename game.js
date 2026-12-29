@@ -14,6 +14,9 @@
   const eclipseIndicator = document.getElementById('eclipse-indicator');
   const phaseText = document.getElementById('phaseText');
   const phaseTimer = document.getElementById('phaseTimer');
+  const objLight = document.getElementById('objLight');
+  const objMedium = document.getElementById('objMedium');
+  const objHeavy = document.getElementById('objHeavy');
 
   const startScreen = document.getElementById('startScreen');
   const pauseScreen = document.getElementById('pauseScreen');
@@ -161,6 +164,8 @@
   let alignmentsDone = 0;
   let alignmentGoal = 3;
   let alignmentTargetAngle = Math.PI * 1.5;
+  let oreObjectiveComplete = false;
+  const ORE_GOAL = 3;
   let spawnTimer = 0;
   let collectibleTimer = 0;
 
@@ -368,6 +373,7 @@
     currentLevel = 1;
     alignmentsDone = 0;
     alignmentTargetAngle = Math.PI * 1.5;
+    oreObjectiveComplete = false;
     particles = [];
     popups = [];
     spawnTimer = 1.2;
@@ -835,6 +841,18 @@
           addPopup(itemX, itemY, `STORED +${pts}`, c.color);
           spawnBurst(itemX, itemY, c.color, 10);
           sfx.pickup(true);
+
+          if (
+            !oreObjectiveComplete &&
+            collectorStorage.ore_light >= ORE_GOAL &&
+            collectorStorage.ore_medium >= ORE_GOAL &&
+            collectorStorage.ore_heavy >= ORE_GOAL
+          ) {
+            oreObjectiveComplete = true;
+            score += 1000;
+            addPopup(cx, cy - 85, 'LEVEL 1 ORES DELIVERED +1000!', '#69f0ae');
+            spawnBurst(cx, cy, '#69f0ae', 24);
+          }
         } else if (c.type === 'ore_light' || c.type === 'ore_medium' || c.type === 'ore_heavy') {
         ctx.shadowColor = c.color;
         ctx.shadowBlur = 12;
@@ -905,6 +923,10 @@
     bestVal.textContent = Math.max(bestScore, Math.floor(score)).toLocaleString();
     hullBar.style.width = `${player.hull}%`;
     energyBar.style.width = `${player.energy}%`;
+
+    objLight.textContent = `L ${Math.min(ORE_GOAL, collectorStorage.ore_light)}/${ORE_GOAL}`;
+    objMedium.textContent = `M ${Math.min(ORE_GOAL, collectorStorage.ore_medium)}/${ORE_GOAL}`;
+    objHeavy.textContent = `H ${Math.min(ORE_GOAL, collectorStorage.ore_heavy)}/${ORE_GOAL}`;
 
     phaseTimer.textContent = `${Math.ceil(phaseTimeLeft)}s`;
     if (isEclipse) {
