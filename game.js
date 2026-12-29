@@ -153,6 +153,7 @@
     r: 260,
     vr: 0,
     vAngle: 0,
+    tilt: 0,
     onRim: true,
     currentPlatform: 'rim', // 'rim' | platform object | null
     hull: 100,
@@ -301,6 +302,7 @@
     player.r = ringRadius;
     player.vr = 0;
     player.vAngle = 0;
+    player.tilt = 0;
     player.onRim = true;
     player.currentPlatform = 'rim';
     player.hull = 100;
@@ -483,11 +485,27 @@
       player.energy = Math.min(100, player.energy + dt * 3);
     }
 
-    const angularSpeed = (2.15 * dashMult) * (player.currentPlatform ? 1 : 0.85);
+    const maxAngularSpeed = (2.35 * dashMult) * (player.currentPlatform ? 1 : 0.9);
+    const angularAccel = player.currentPlatform ? 12.5 : 8.5;
+    const angularFriction = player.currentPlatform ? 9.0 : 4.5;
+
+    if (moveDir !== 0) {
+      player.vAngle += moveDir * angularAccel * dt;
+      if (Math.abs(player.vAngle) > maxAngularSpeed) {
+        player.vAngle = Math.sign(player.vAngle) * maxAngularSpeed;
+      }
+    } else {
+      player.vAngle -= player.vAngle * Math.min(1, angularFriction * dt);
+      if (Math.abs(player.vAngle) < 0.01) player.vAngle = 0;
+    }
+
+    const targetTilt = (player.vAngle / Math.max(1, maxAngularSpeed)) * 0.24;
+    player.tilt += (targetTilt - player.tilt) * Math.min(1, dt * 12);
+
     const platformSpin = player.currentPlatform === 'rim'
       ? ringSpeed
       : (player.currentPlatform ? player.currentPlatform.speed : ringSpeed * 0.25);
-    player.angle += (moveDir * angularSpeed + platformSpin) * dt;
+    player.angle += (player.vAngle + platformSpin) * dt;
 
     // Rotate inner circular platforms
     for (const plat of platforms) {
@@ -1007,8 +1025,8 @@
 
     ctx.save();
     ctx.translate(px, py);
-    // Align vehicle tangent to the ring
-    ctx.rotate(player.angle + Math.PI / 2);
+    // Align vehicle tangent to the ring with smooth tilt
+    ctx.rotate(player.angle + Math.PI / 2 + player.tilt);
 
     // Headlight cone during Eclipse
     if (eclipseBlend > 0.15) {
