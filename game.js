@@ -14,9 +14,11 @@
   const eclipseIndicator = document.getElementById('eclipse-indicator');
   const phaseText = document.getElementById('phaseText');
   const phaseTimer = document.getElementById('phaseTimer');
+  const objLabel = document.getElementById('objLabel');
   const objLight = document.getElementById('objLight');
   const objMedium = document.getElementById('objMedium');
   const objHeavy = document.getElementById('objHeavy');
+  const objQuantum = document.getElementById('objQuantum');
 
   const startScreen = document.getElementById('startScreen');
   const pauseScreen = document.getElementById('pauseScreen');
@@ -159,13 +161,13 @@
     { angle: Math.PI, span: 0.65, speed: -0.22 }
   ];
   let inPenumbra = false;
-  let collectorStorage = { ore_light: 0, ore_medium: 0, ore_heavy: 0 };
+  let collectorStorage = { ore_light: 0, ore_medium: 0, ore_heavy: 0, ore_quantum: 0 };
   let currentLevel = 1;
   let alignmentsDone = 0;
   let alignmentGoal = 3;
   let alignmentTargetAngle = Math.PI * 1.5;
   let oreObjectiveComplete = false;
-  const ORE_GOAL = 3;
+  let oreGoal = 3;
   let spawnTimer = 0;
   let collectibleTimer = 0;
 
@@ -369,8 +371,12 @@
 
     hazards = [];
     collectibles = [];
-    collectorStorage = { ore_light: 0, ore_medium: 0, ore_heavy: 0 };
+    collectorStorage = { ore_light: 0, ore_medium: 0, ore_heavy: 0, ore_quantum: 0 };
     currentLevel = 1;
+    oreGoal = 3;
+    objLabel.textContent = 'LVL 1 ORES:';
+    objQuantum.classList.add('hidden');
+    initPlatforms();
     alignmentsDone = 0;
     alignmentTargetAngle = Math.PI * 1.5;
     oreObjectiveComplete = false;
@@ -398,7 +404,25 @@
     lastTime = performance.now();
   }
 
-  function gameOver() {
+  function advanceToLevel2() {
+    currentLevel = 2;
+    oreGoal = 4;
+    oreObjectiveComplete = false;
+    collectorStorage = { ore_light: 0, ore_medium: 0, ore_heavy: 0, ore_quantum: 0 };
+    objLabel.textContent = 'LVL 2 ORES:';
+    objQuantum.classList.remove('hidden');
+
+    // Larger observatory layout & more challenging multi-tier pathways
+    ringRadius = Math.max(200, Math.min(width, height) * 0.43);
+    platforms = [
+      { angle: 0, span: 0.42, rFactor: 0.72, speed: -0.45, unstable: false },
+      { angle: Math.PI, span: 0.42, rFactor: 0.72, speed: -0.45, unstable: true, triggered: false, crumbleTimer: 2.0, crumbled: false, respawnTimer: 0 },
+      { angle: Math.PI * 0.5, span: 0.38, rFactor: 0.46, speed: 0.55, unstable: true, triggered: false, crumbleTimer: 2.0, crumbled: false, respawnTimer: 0 },
+      { angle: Math.PI * 1.5, span: 0.38, rFactor: 0.46, speed: 0.55, unstable: true, triggered: false, crumbleTimer: 2.0, crumbled: false, respawnTimer: 0 }
+    ];
+    addPopup(cx, cy - 45, 'LEVEL 2: EXPANDED OBSERVATORY!', '#69f0ae');
+    sfx.eclipseShift(false);
+  }
     gameState = 'gameover';
     hud.classList.add('hidden');
     gameOverScreen.classList.remove('hidden');
@@ -810,12 +834,15 @@
           player.energy = Math.min(100, player.energy + 12);
           addPopup(itemX, itemY, `SPIN SEPARATING!`, '#e040fb');
 
-          // Spin-driven centrifugal separation into 3 ore densities
+          // Spin-driven centrifugal separation into ore densities
           const oreSpecs = [
             { type: 'ore_light', color: '#40c4ff', targetFactor: 0.45, mass: 0.6 },
             { type: 'ore_medium', color: '#e040fb', targetFactor: 0.72, mass: 1.0 },
             { type: 'ore_heavy', color: '#ffd180', targetFactor: 0.96, mass: 1.5 }
           ];
+          if (currentLevel >= 2) {
+            oreSpecs.push({ type: 'ore_quantum', color: '#69f0ae', targetFactor: 0.32, mass: 0.45 });
+          }
           oreSpecs.forEach((ore, idx) => {
             collectibles.push({
               type: ore.type,
@@ -832,7 +859,7 @@
 
           spawnBurst(itemX, itemY, '#e040fb', 10);
           sfx.pickup(true);
-        } else if (c.type === 'ore_light' || c.type === 'ore_medium' || c.type === 'ore_heavy') {
+        } else if (c.type === 'ore_light' || c.type === 'ore_medium' || c.type === 'ore_heavy' || c.type === 'ore_quantum') {
           shardsCollected++;
           collectorStorage[c.type] = (collectorStorage[c.type] || 0) + 1;
           const pts = 120 * combo;
@@ -842,18 +869,24 @@
           spawnBurst(itemX, itemY, c.color, 10);
           sfx.pickup(true);
 
+          const quantumDone = currentLevel < 2 || collectorStorage.ore_quantum >= oreGoal;
           if (
             !oreObjectiveComplete &&
-            collectorStorage.ore_light >= ORE_GOAL &&
-            collectorStorage.ore_medium >= ORE_GOAL &&
-            collectorStorage.ore_heavy >= ORE_GOAL
+            collectorStorage.ore_light >= oreGoal &&
+            collectorStorage.ore_medium >= oreGoal &&
+            collectorStorage.ore_heavy >= oreGoal &&
+            quantumDone
           ) {
             oreObjectiveComplete = true;
             score += 1000;
-            addPopup(cx, cy - 85, 'LEVEL 1 ORES DELIVERED +1000!', '#69f0ae');
             spawnBurst(cx, cy, '#69f0ae', 24);
+            if (currentLevel === 1) {
+              advanceToLevel2();
+            } else {
+              addPopup(cx, cy - 85, 'LEVEL 2 COMPLETE +1000!', '#69f0ae');
+            }
           }
-        } else if (c.type === 'ore_light' || c.type === 'ore_medium' || c.type === 'ore_heavy') {
+        } else if (c.type === 'ore_light' || c.type === 'ore_medium' || c.type === 'ore_heavy' || c.type === 'ore_quantum') {
         ctx.shadowColor = c.color;
         ctx.shadowBlur = 12;
         ctx.fillStyle = c.color;
@@ -924,9 +957,10 @@
     hullBar.style.width = `${player.hull}%`;
     energyBar.style.width = `${player.energy}%`;
 
-    objLight.textContent = `L ${Math.min(ORE_GOAL, collectorStorage.ore_light)}/${ORE_GOAL}`;
-    objMedium.textContent = `M ${Math.min(ORE_GOAL, collectorStorage.ore_medium)}/${ORE_GOAL}`;
-    objHeavy.textContent = `H ${Math.min(ORE_GOAL, collectorStorage.ore_heavy)}/${ORE_GOAL}`;
+    objLight.textContent = `L ${Math.min(oreGoal, collectorStorage.ore_light)}/${oreGoal}`;
+    objMedium.textContent = `M ${Math.min(oreGoal, collectorStorage.ore_medium)}/${oreGoal}`;
+    objHeavy.textContent = `H ${Math.min(oreGoal, collectorStorage.ore_heavy)}/${oreGoal}`;
+    objQuantum.textContent = `Q ${Math.min(oreGoal, collectorStorage.ore_quantum)}/${oreGoal}`;
 
     phaseTimer.textContent = `${Math.ceil(phaseTimeLeft)}s`;
     if (isEclipse) {
@@ -1009,7 +1043,7 @@
           ctx.arc(ox, oy, 4.8, 0, Math.PI * 2);
           ctx.fill();
         }
-      } else if (c.type === 'ore_light' || c.type === 'ore_medium' || c.type === 'ore_heavy') {
+      } else if (c.type === 'ore_light' || c.type === 'ore_medium' || c.type === 'ore_heavy' || c.type === 'ore_quantum') {
         ctx.shadowColor = c.color;
         ctx.shadowBlur = 12;
         ctx.fillStyle = c.color;
@@ -1205,6 +1239,9 @@
       { r: ringRadius + 40, speed: 0.14, slots: 12, color: '#e040fb', count: collectorStorage.ore_medium },
       { r: ringRadius + 56, speed: -0.1, slots: 12, color: '#ffd180', count: collectorStorage.ore_heavy }
     ];
+    if (currentLevel >= 2) {
+      rings.push({ r: ringRadius + 72, speed: 0.2, slots: 12, color: '#69f0ae', count: collectorStorage.ore_quantum });
+    }
 
     for (const cr of rings) {
       ctx.save();

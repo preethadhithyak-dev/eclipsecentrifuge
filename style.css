@@ -107,6 +107,7 @@ html, body {
 .obj-cyan { color: #40c4ff; }
 .obj-magenta { color: #e040fb; }
 .obj-gold { color: #ffd180; }
+.obj-green { color: #69f0ae; }
 
 /* Eclipse Phase Indicator */
 #eclipse-indicator {
