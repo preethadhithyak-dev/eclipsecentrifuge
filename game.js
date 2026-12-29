@@ -157,6 +157,10 @@
   ];
   let inPenumbra = false;
   let collectorStorage = { ore_light: 0, ore_medium: 0, ore_heavy: 0 };
+  let currentLevel = 1;
+  let alignmentsDone = 0;
+  let alignmentGoal = 3;
+  let alignmentTargetAngle = Math.PI * 1.5;
   let spawnTimer = 0;
   let collectibleTimer = 0;
 
@@ -361,6 +365,9 @@
     hazards = [];
     collectibles = [];
     collectorStorage = { ore_light: 0, ore_medium: 0, ore_heavy: 0 };
+    currentLevel = 1;
+    alignmentsDone = 0;
+    alignmentTargetAngle = Math.PI * 1.5;
     particles = [];
     popups = [];
     spawnTimer = 1.2;
@@ -535,6 +542,31 @@
     const dashMult = player.dashTimer > 0 ? 2.3 : 1;
     if (player.dashTimer > 0) player.dashTimer -= dt;
     if (player.invulnTimer > 0) player.invulnTimer -= dt;
+
+    // Level 1 Centrifuge Alignment Challenge
+    if (alignmentsDone < alignmentGoal) {
+      const alignDiff = Math.atan2(
+        Math.sin(ringAngle - alignmentTargetAngle),
+        Math.cos(ringAngle - alignmentTargetAngle)
+      );
+      const playerDiff = Math.atan2(
+        Math.sin(player.angle - alignmentTargetAngle),
+        Math.cos(player.angle - alignmentTargetAngle)
+      );
+      if (Math.abs(alignDiff) < 0.16 && Math.abs(playerDiff) < 0.28) {
+        alignmentsDone++;
+        const bonus = alignmentsDone >= alignmentGoal ? 500 : 200;
+        score += bonus;
+        addPopup(
+          cx + Math.cos(alignmentTargetAngle) * ringRadius,
+          cy + Math.sin(alignmentTargetAngle) * ringRadius,
+          alignmentsDone >= alignmentGoal ? 'LEVEL 1 ALIGNED +500!' : `ALIGNED ${alignmentsDone}/${alignmentGoal} +200`,
+          '#69f0ae'
+        );
+        sfx.pickup(true);
+        alignmentTargetAngle = (alignmentTargetAngle + Math.PI * 0.75) % (Math.PI * 2);
+      }
+    }
 
     // Update Penumbra Shadow Zones
     inPenumbra = false;
@@ -930,6 +962,7 @@
     // Centrifuge Ring & Inner Circular Platforms
     drawCentrifugeRing();
     drawCircularPlatforms();
+    drawAlignmentChallenge(nowSec);
     drawPenumbras(nowSec);
 
     // Collectibles
@@ -1049,6 +1082,35 @@
     }
     ctx.globalAlpha = 1;
 
+    ctx.restore();
+  }
+
+  function drawAlignmentChallenge(nowSec) {
+    if (alignmentsDone >= alignmentGoal) return;
+    const pulse = 0.6 + 0.4 * Math.sin(nowSec * 5);
+
+    // Target alignment gate on the outer rim
+    const tx = cx + Math.cos(alignmentTargetAngle) * (ringRadius + 14);
+    const ty = cy + Math.sin(alignmentTargetAngle) * (ringRadius + 14);
+    ctx.save();
+    ctx.strokeStyle = `rgba(105, 240, 174, ${pulse})`;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, ringRadius + 14, alignmentTargetAngle - 0.14, alignmentTargetAngle + 0.14);
+    ctx.stroke();
+
+    ctx.fillStyle = '#69f0ae';
+    ctx.beginPath();
+    ctx.arc(tx, ty, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rotating centrifuge alignment marker
+    const mx = cx + Math.cos(ringAngle) * (ringRadius + 14);
+    const my = cy + Math.sin(ringAngle) * (ringRadius + 14);
+    ctx.fillStyle = '#ffd180';
+    ctx.beginPath();
+    ctx.arc(mx, my, 5, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 
