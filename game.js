@@ -29,12 +29,18 @@
 
   const startScreen = document.getElementById('startScreen');
   const pauseScreen = document.getElementById('pauseScreen');
+  const levelCompleteScreen = document.getElementById('levelCompleteScreen');
+  const victoryScreen = document.getElementById('victoryScreen');
   const gameOverScreen = document.getElementById('gameOverScreen');
 
   const startBtn = document.getElementById('startBtn');
   const resumeBtn = document.getElementById('resumeBtn');
   const restartFromPauseBtn = document.getElementById('restartFromPauseBtn');
+  const nextLevelBtn = document.getElementById('nextLevelBtn');
+  const victoryRestartBtn = document.getElementById('victoryRestartBtn');
   const restartBtn = document.getElementById('restartBtn');
+  const victoryScoreEl = document.getElementById('victoryScore');
+  const victoryBestEl = document.getElementById('victoryBest');
   const muteBtn = document.getElementById('muteBtn');
   const pauseBtn = document.getElementById('pauseBtn');
   const startMuteBtn = document.getElementById('startMuteBtn');
@@ -356,6 +362,13 @@
   startBtn.addEventListener('click', startGame);
   resumeBtn.addEventListener('click', resumeGame);
   restartFromPauseBtn.addEventListener('click', startGame);
+  nextLevelBtn.addEventListener('click', () => {
+    levelCompleteScreen.classList.add('hidden');
+    advanceToLevel2();
+    gameState = 'playing';
+    lastTime = performance.now();
+  });
+  victoryRestartBtn.addEventListener('click', startGame);
   restartBtn.addEventListener('click', startGame);
   pauseBtn.addEventListener('click', () => {
     if (gameState === 'playing') pauseGame();
@@ -424,6 +437,8 @@
     gameState = 'playing';
     startScreen.classList.add('hidden');
     pauseScreen.classList.add('hidden');
+    levelCompleteScreen.classList.add('hidden');
+    victoryScreen.classList.add('hidden');
     gameOverScreen.classList.add('hidden');
     hud.classList.remove('hidden');
     updateHUD();
@@ -935,9 +950,19 @@
             score += 1000;
             spawnBurst(cx, cy, '#69f0ae', 24);
             if (currentLevel === 1) {
-              advanceToLevel2();
+              gameState = 'paused';
+              levelCompleteScreen.classList.remove('hidden');
             } else {
-              addPopup(cx, cy - 85, 'LEVEL 2 COMPLETE +1000!', '#69f0ae');
+              gameState = 'gameover';
+              hud.classList.add('hidden');
+              const final = Math.floor(score);
+              if (final > bestScore) {
+                bestScore = final;
+                localStorage.setItem(STORAGE_KEY, String(bestScore));
+              }
+              victoryScoreEl.textContent = final.toLocaleString();
+              victoryBestEl.textContent = bestScore.toLocaleString();
+              victoryScreen.classList.remove('hidden');
             }
           }
         } else if (c.type === 'ore_light' || c.type === 'ore_medium' || c.type === 'ore_heavy' || c.type === 'ore_quantum') {

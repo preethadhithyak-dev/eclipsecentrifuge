@@ -140,6 +140,38 @@
       </div>
     </div>
 
+    <!-- Level Completion Screen -->
+    <div id="levelCompleteScreen" class="overlay hidden">
+      <div class="panel">
+        <div class="title-badge">SECTOR CLEARED</div>
+        <h2>LEVEL 1 COMPLETE</h2>
+        <p class="subtitle">All mixed ores separated and stored in the outer collector rings.</p>
+        <div class="btn-row">
+          <button id="nextLevelBtn" class="primary-btn">CONTINUE TO LEVEL 2</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Victory Screen -->
+    <div id="victoryScreen" class="overlay hidden">
+      <div class="panel">
+        <div class="title-badge">MISSION ACCOMPLISHED</div>
+        <h2 style="color: #69f0ae;">OBSERVATORY VICTORY</h2>
+        <p class="subtitle">You mastered the Eclipse Centrifuge and stabilized all collector rings!</p>
+        <div class="final-stats">
+          <div class="final-stat">
+            <span class="label">FINAL SCORE</span>
+            <span id="victoryScore" class="value">0</span>
+          </div>
+          <div class="final-stat">
+            <span class="label">BEST SCORE</span>
+            <span id="victoryBest" class="value accent">0</span>
+          </div>
+        </div>
+        <button id="victoryRestartBtn" class="primary-btn">PLAY AGAIN</button>
+      </div>
+    </div>
+
     <!-- Game Over Screen -->
     <div id="gameOverScreen" class="overlay hidden">
       <div class="panel">
