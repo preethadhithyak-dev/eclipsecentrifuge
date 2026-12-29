@@ -439,14 +439,18 @@
   }
 
   function spawnCollectible() {
-    const isCorona = isEclipse ? Math.random() < 0.72 : Math.random() < 0.25;
+    const roll = Math.random();
+    let type = 'energy';
+    if (roll < 0.35) type = 'mixed';
+    else if (isEclipse ? roll < 0.8 : roll < 0.55) type = 'corona';
+
     const relAngle = Math.random() * Math.PI * 2;
-    const radialOffset = isCorona ? 26 + Math.random() * (ringRadius * 0.42) : 18 + Math.random() * 45;
+    const radialOffset = type === 'energy' ? 18 + Math.random() * 45 : 26 + Math.random() * (ringRadius * 0.42);
     collectibles.push({
-      type: isCorona ? 'corona' : 'energy',
+      type,
       relAngle,
       r: ringRadius - radialOffset,
-      radius: isCorona ? 11 : 9,
+      radius: type === 'mixed' ? 13 : (type === 'corona' ? 11 : 9),
       pulse: Math.random() * Math.PI * 2,
       life: 12
     });
@@ -701,7 +705,33 @@
       const dist = Math.hypot(px - itemX, py - itemY);
 
       if (dist < c.radius + 18) {
-        if (c.type === 'corona') {
+        if (c.type === 'mixed') {
+          shardsCollected++;
+          combo = Math.min(8, combo + 1);
+          comboTimer = 5.5;
+          const pts = 150 * combo;
+          score += pts;
+          player.energy = Math.min(100, player.energy + 15);
+          addPopup(itemX, itemY, `SEPARATED +${pts}`, '#e040fb');
+          // Separate into 3 distinct colored particle streams
+          const sepColors = ['#40c4ff', '#e040fb', '#ffd180'];
+          sepColors.forEach((col, idx) => {
+            const a = (idx / 3) * Math.PI * 2 + player.angle;
+            for (let k = 0; k < 5; k++) {
+              particles.push({
+                x: itemX,
+                y: itemY,
+                vx: Math.cos(a + (Math.random() - 0.5) * 0.3) * (110 + k * 22),
+                vy: Math.sin(a + (Math.random() - 0.5) * 0.3) * (110 + k * 22),
+                life: 0.55,
+                maxLife: 0.55,
+                size: 3.5,
+                color: col
+              });
+            }
+          });
+          sfx.pickup(true);
+        } else if (c.type === 'corona') {
           shardsCollected++;
           combo = Math.min(8, combo + 1);
           comboTimer = 5.5;
@@ -831,7 +861,20 @@
 
       ctx.save();
       ctx.translate(ix, iy);
-      if (c.type === 'corona') {
+      if (c.type === 'mixed') {
+        const mixColors = ['#40c4ff', '#e040fb', '#ffd180'];
+        for (let k = 0; k < 3; k++) {
+          const a = c.pulse * 1.4 + (k * Math.PI * 2) / 3;
+          const ox = Math.cos(a) * 6;
+          const oy = Math.sin(a) * 6;
+          ctx.shadowColor = mixColors[k];
+          ctx.shadowBlur = 10;
+          ctx.fillStyle = mixColors[k];
+          ctx.beginPath();
+          ctx.arc(ox, oy, 4.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (c.type === 'corona') {
         ctx.shadowColor = '#ffb74d';
         ctx.shadowBlur = 14;
         ctx.fillStyle = '#ffd180';
