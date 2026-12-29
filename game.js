@@ -151,6 +151,7 @@
   let popups = [];
   let hazards = [];
   let collectibles = [];
+  let collectorStorage = { ore_light: 0, ore_medium: 0, ore_heavy: 0 };
   let spawnTimer = 0;
   let collectibleTimer = 0;
 
@@ -354,6 +355,7 @@
 
     hazards = [];
     collectibles = [];
+    collectorStorage = { ore_light: 0, ore_medium: 0, ore_heavy: 0 };
     particles = [];
     popups = [];
     spawnTimer = 1.2;
@@ -742,10 +744,11 @@
           sfx.pickup(true);
         } else if (c.type === 'ore_light' || c.type === 'ore_medium' || c.type === 'ore_heavy') {
           shardsCollected++;
+          collectorStorage[c.type] = (collectorStorage[c.type] || 0) + 1;
           const pts = 120 * combo;
           score += pts;
           player.energy = Math.min(100, player.energy + 10);
-          addPopup(itemX, itemY, `PURE ORE +${pts}`, c.color);
+          addPopup(itemX, itemY, `STORED +${pts}`, c.color);
           spawnBurst(itemX, itemY, c.color, 10);
           sfx.pickup(true);
         } else if (c.type === 'ore_light' || c.type === 'ore_medium' || c.type === 'ore_heavy') {
@@ -1031,8 +1034,9 @@
 
   function drawOuterCollectorRings(nowSec) {
     const rings = [
-      { r: ringRadius + 28, speed: -0.18, nodes: 12, color: isEclipse ? '#b388ff' : '#ffb74d' },
-      { r: ringRadius + 44, speed: 0.12, nodes: 8, color: isEclipse ? '#7c4dff' : '#40c4ff' }
+      { r: ringRadius + 24, speed: -0.18, slots: 12, color: '#40c4ff', count: collectorStorage.ore_light },
+      { r: ringRadius + 40, speed: 0.14, slots: 12, color: '#e040fb', count: collectorStorage.ore_medium },
+      { r: ringRadius + 56, speed: -0.1, slots: 12, color: '#ffd180', count: collectorStorage.ore_heavy }
     ];
 
     for (const cr of rings) {
@@ -1040,7 +1044,7 @@
       ctx.translate(cx, cy);
       ctx.rotate(nowSec * cr.speed);
 
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
       ctx.setLineDash([12, 10]);
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -1048,13 +1052,23 @@
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Collector panels
-      ctx.fillStyle = cr.color;
-      for (let i = 0; i < cr.nodes; i++) {
-        const a = (i / cr.nodes) * Math.PI * 2;
+      // Collector slots & stored ores
+      const stored = Math.min(cr.slots, cr.count);
+      for (let i = 0; i < cr.slots; i++) {
+        const a = (i / cr.slots) * Math.PI * 2;
         ctx.save();
         ctx.rotate(a);
-        ctx.fillRect(cr.r - 4, -2, 8, 4);
+        if (i < stored) {
+          ctx.shadowColor = cr.color;
+          ctx.shadowBlur = 10;
+          ctx.fillStyle = cr.color;
+          ctx.beginPath();
+          ctx.arc(cr.r, 0, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+          ctx.fillRect(cr.r - 3, -1.5, 6, 3);
+        }
         ctx.restore();
       }
       ctx.restore();
