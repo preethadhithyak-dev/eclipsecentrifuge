@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Eclipse Centrifuge — 2D Orbital Vehicle Game</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- HUD -->
+    <div id="hud" class="hidden">
+      <div class="hud-top">
+        <div class="hud-left">
+          <div class="stat-box">
+            <span class="label">SCORE</span>
+            <span id="scoreVal" class="value">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="label">COMBO</span>
+            <span id="comboVal" class="value accent">x1</span>
+          </div>
+          <div class="stat-box">
+            <span class="label">BEST</span>
+            <span id="bestVal" class="value">0</span>
+          </div>
+        </div>
+
+        <div class="hud-center">
+          <div id="eclipse-indicator" class="phase-sun">
+            <span class="phase-dot"></span>
+            <span id="phaseText">SOLAR PHASE</span>
+            <span id="phaseTimer">12s</span>
+          </div>
+        </div>
+
+        <div class="hud-right">
+          <div class="bar-group">
+            <span class="label">HULL</span>
+            <div class="bar-track">
+              <div id="hullBar" class="bar-fill hull" style="width: 100%"></div>
+            </div>
+          </div>
+          <div class="bar-group">
+            <span class="label">ENERGY</span>
+            <div class="bar-track">
+              <div id="energyBar" class="bar-fill energy" style="width: 100%"></div>
+            </div>
+          </div>
+          <button id="muteBtn" class="icon-btn" title="Toggle Sound (M)">🔊</button>
+          <button id="pauseBtn" class="icon-btn" title="Pause (P)">⏸</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Start Screen -->
+    <div id="startScreen" class="overlay">
+      <div class="panel">
+        <div class="eclipse-logo">
+          <div class="sun-ring"></div>
+          <div class="moon-disc"></div>
+        </div>
+        <h1>ECLIPSE CENTRIFUGE</h1>
+        <p class="subtitle">Pilot your orbital rover inside a rotating space-station ring. Survive solar flares and harvest Corona Shards during totality.</p>
+        <div class="controls-grid">
+          <div><kbd>A</kbd> <kbd>D</kbd> or <kbd>◀</kbd> <kbd>▶</kbd><span>Drive / Steer</span></div>
+          <div><kbd>W</kbd> / <kbd>SPACE</kbd><span>Jump &amp; Thruster</span></div>
+          <div><kbd>S</kbd> / <kbd>▼</kbd><span>Mag-Slam to Rim</span></div>
+          <div><kbd>SHIFT</kbd><span>Overdrive Dash</span></div>
+        </div>
+        <button id="startBtn" class="primary-btn">LAUNCH ROVER</button>
+      </div>
+    </div>
+
+    <!-- Pause Screen -->
+    <div id="pauseScreen" class="overlay hidden">
+      <div class="panel">
+        <h2>PAUSED</h2>
+        <p class="subtitle">Centrifuge rotation suspended.</p>
+        <div class="btn-row">
+          <button id="resumeBtn" class="primary-btn">RESUME</button>
+          <button id="restartFromPauseBtn" class="secondary-btn">RESTART</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="gameOverScreen" class="overlay hidden">
+      <div class="panel">
+        <h2 class="danger">HULL BREACHED</h2>
+        <div class="final-stats">
+          <div class="final-stat">
+            <span class="label">FINAL SCORE</span>
+            <span id="finalScore" class="value">0</span>
+          </div>
+          <div class="final-stat">
+            <span class="label">BEST SCORE</span>
+            <span id="finalBest" class="value accent">0</span>
+          </div>
+          <div class="final-stat">
+            <span class="label">SHARDS COLLECTED</span>
+            <span id="finalShards" class="value">0</span>
+          </div>
+          <div class="final-stat">
+            <span class="label">ECLIPSES SURVIVED</span>
+            <span id="finalEclipses" class="value">0</span>
+          </div>
+        </div>
+        <button id="restartBtn" class="primary-btn">RELAUNCH</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

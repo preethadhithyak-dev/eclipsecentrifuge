@@ -1,0 +1,900 @@
+(() => {
+  'use strict';
+
+  // --- DOM Elements ---
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+
+  const hud = document.getElementById('hud');
+  const scoreVal = document.getElementById('scoreVal');
+  const comboVal = document.getElementById('comboVal');
+  const bestVal = document.getElementById('bestVal');
+  const hullBar = document.getElementById('hullBar');
+  const energyBar = document.getElementById('energyBar');
+  const eclipseIndicator = document.getElementById('eclipse-indicator');
+  const phaseText = document.getElementById('phaseText');
+  const phaseTimer = document.getElementById('phaseTimer');
+
+  const startScreen = document.getElementById('startScreen');
+  const pauseScreen = document.getElementById('pauseScreen');
+  const gameOverScreen = document.getElementById('gameOverScreen');
+
+  const startBtn = document.getElementById('startBtn');
+  const resumeBtn = document.getElementById('resumeBtn');
+  const restartFromPauseBtn = document.getElementById('restartFromPauseBtn');
+  const restartBtn = document.getElementById('restartBtn');
+  const muteBtn = document.getElementById('muteBtn');
+  const pauseBtn = document.getElementById('pauseBtn');
+
+  const finalScoreEl = document.getElementById('finalScore');
+  const finalBestEl = document.getElementById('finalBest');
+  const finalShardsEl = document.getElementById('finalShards');
+  const finalEclipsesEl = document.getElementById('finalEclipses');
+
+  // --- Audio Engine (Web Audio API) ---
+  class SoundEngine {
+    constructor() {
+      this.ctx = null;
+      this.muted = false;
+    }
+
+    init() {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) this.ctx = new AudioCtx();
+      }
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume();
+      }
+    }
+
+    playTone(freq, duration, type = 'sine', volume = 0.12, slideTo = null) {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (slideTo) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), now + duration);
+      }
+      gain.gain.setValueAtTime(volume, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    }
+
+    jump() {
+      this.playTone(220, 0.16, 'triangle', 0.14, 480);
+    }
+
+    dash() {
+      this.playTone(520, 0.2, 'sawtooth', 0.1, 180);
+    }
+
+    pickup(isCorona = false) {
+      if (isCorona) {
+        this.playTone(660, 0.12, 'sine', 0.14, 990);
+        setTimeout(() => this.playTone(990, 0.16, 'sine', 0.12, 1320), 60);
+      } else {
+        this.playTone(520, 0.12, 'triangle', 0.12, 780);
+      }
+    }
+
+    hit() {
+      this.playTone(140, 0.28, 'sawtooth', 0.2, 45);
+    }
+
+    eclipseShift(toEclipse) {
+      if (toEclipse) {
+        this.playTone(180, 0.55, 'sine', 0.14, 90);
+      } else {
+        this.playTone(240, 0.45, 'triangle', 0.12, 420);
+      }
+    }
+  }
+
+  const sfx = new SoundEngine();
+
+  // --- Game State ---
+  const STORAGE_KEY = 'eclipse_centrifuge_best_v1';
+  let bestScore = parseInt(localStorage.getItem(STORAGE_KEY) || '0', 10);
+
+  let width = 0;
+  let height = 0;
+  let cx = 0;
+  let cy = 0;
+  let ringRadius = 260;
+
+  let gameState = 'start'; // 'start' | 'playing' | 'paused' | 'gameover'
+  let lastTime = 0;
+
+  // Input state
+  const keys = Object.create(null);
+
+  // World & Eclipse state
+  let ringAngle = 0;
+  let ringSpeed = 0.42; // rad/s
+  let difficulty = 1;
+  let score = 0;
+  let combo = 1;
+  let comboTimer = 0;
+  let shardsCollected = 0;
+  let eclipsesSurvived = 0;
+
+  const SOLAR_DURATION = 14;
+  const ECLIPSE_DURATION = 10;
+  let isEclipse = false;
+  let phaseTimeLeft = SOLAR_DURATION;
+  let eclipseBlend = 0; // 0 = full sun, 1 = full totality
+
+  let shakeTime = 0;
+  let shakeIntensity = 0;
+
+  // Entities
+  let stars = [];
+  let particles = [];
+  let popups = [];
+  let hazards = [];
+  let collectibles = [];
+  let spawnTimer = 0;
+  let collectibleTimer = 0;
+
+  // Player
+  const player = {
+    angle: Math.PI * 0.5, // bottom of ring
+    r: 260,
+    vr: 0,
+    vAngle: 0,
+    onRim: true,
+    hull: 100,
+    energy: 100,
+    dashTimer: 0,
+    invulnTimer: 0,
+    facing: 1,
+    thrusterOn: false
+  };
+
+  // --- Resize Handling ---
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    cx = width / 2;
+    cy = height / 2;
+    const prevRadius = ringRadius;
+    ringRadius = Math.max(180, Math.min(width, height) * 0.41);
+
+    if (player.onRim) {
+      player.r = ringRadius;
+    } else if (prevRadius > 0) {
+      player.r = (player.r / prevRadius) * ringRadius;
+    }
+
+    initStars();
+  }
+
+  function initStars() {
+    stars = [];
+    const count = Math.floor((width * height) / 6500);
+    for (let i = 0; i < count; i++) {
+      stars.push({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        size: Math.random() * 1.8 + 0.5,
+        alpha: Math.random() * 0.7 + 0.2,
+        twinkle: Math.random() * Math.PI * 2
+      });
+    }
+  }
+
+  window.addEventListener('resize', resize);
+  resize();
+
+  // --- Input Handling ---
+  window.addEventListener('keydown', (e) => {
+    const code = e.code;
+    keys[code] = true;
+
+    if (code === 'KeyP' || code === 'Escape') {
+      if (gameState === 'playing') pauseGame();
+      else if (gameState === 'paused') resumeGame();
+    } else if (code === 'KeyM') {
+      toggleMute();
+    } else if (code === 'Space' && gameState === 'start') {
+      startGame();
+    } else if ((code === 'ShiftLeft' || code === 'ShiftRight') && gameState === 'playing') {
+      triggerDash();
+    } else if ((code === 'KeyW' || code === 'ArrowUp' || code === 'Space') && gameState === 'playing') {
+      if (player.onRim) {
+        player.onRim = false;
+        player.vr = -310; // jump inward toward center
+        sfx.jump();
+        spawnBurst(
+          cx + Math.cos(player.angle) * player.r,
+          cy + Math.sin(player.angle) * player.r,
+          '#40c4ff',
+          10
+        );
+      }
+    } else if ((code === 'KeyS' || code === 'ArrowDown') && gameState === 'playing') {
+      if (!player.onRim) {
+        player.vr = Math.max(player.vr, 420); // mag-slam outward to rim
+      }
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    keys[e.code] = false;
+  });
+
+  // --- UI Buttons ---
+  startBtn.addEventListener('click', startGame);
+  resumeBtn.addEventListener('click', resumeGame);
+  restartFromPauseBtn.addEventListener('click', startGame);
+  restartBtn.addEventListener('click', startGame);
+  pauseBtn.addEventListener('click', () => {
+    if (gameState === 'playing') pauseGame();
+    else if (gameState === 'paused') resumeGame();
+  });
+  muteBtn.addEventListener('click', toggleMute);
+
+  function toggleMute() {
+    sfx.muted = !sfx.muted;
+    muteBtn.textContent = sfx.muted ? '🔇' : '🔊';
+  }
+
+  function startGame() {
+    sfx.init();
+    score = 0;
+    combo = 1;
+    comboTimer = 0;
+    shardsCollected = 0;
+    eclipsesSurvived = 0;
+    difficulty = 1;
+    ringAngle = 0;
+    ringSpeed = 0.42;
+
+    isEclipse = false;
+    phaseTimeLeft = SOLAR_DURATION;
+    eclipseBlend = 0;
+
+    player.angle = Math.PI * 0.5;
+    player.r = ringRadius;
+    player.vr = 0;
+    player.vAngle = 0;
+    player.onRim = true;
+    player.hull = 100;
+    player.energy = 100;
+    player.dashTimer = 0;
+    player.invulnTimer = 0;
+    player.facing = 1;
+
+    hazards = [];
+    collectibles = [];
+    particles = [];
+    popups = [];
+    spawnTimer = 1.2;
+    collectibleTimer = 0.8;
+
+    gameState = 'playing';
+    startScreen.classList.add('hidden');
+    pauseScreen.classList.add('hidden');
+    gameOverScreen.classList.add('hidden');
+    hud.classList.remove('hidden');
+    updateHUD();
+  }
+
+  function pauseGame() {
+    gameState = 'paused';
+    pauseScreen.classList.remove('hidden');
+  }
+
+  function resumeGame() {
+    gameState = 'playing';
+    pauseScreen.classList.add('hidden');
+    lastTime = performance.now();
+  }
+
+  function gameOver() {
+    gameState = 'gameover';
+    hud.classList.add('hidden');
+    gameOverScreen.classList.remove('hidden');
+
+    const final = Math.floor(score);
+    if (final > bestScore) {
+      bestScore = final;
+      localStorage.setItem(STORAGE_KEY, String(bestScore));
+    }
+
+    finalScoreEl.textContent = final.toLocaleString();
+    finalBestEl.textContent = bestScore.toLocaleString();
+    finalShardsEl.textContent = shardsCollected;
+    finalEclipsesEl.textContent = eclipsesSurvived;
+  }
+
+  function triggerDash() {
+    if (player.dashTimer > 0 || player.energy < 25) return;
+    player.energy -= 25;
+    player.dashTimer = 0.28;
+    player.invulnTimer = Math.max(player.invulnTimer, 0.32);
+    sfx.dash();
+    const px = cx + Math.cos(player.angle) * player.r;
+    const py = cy + Math.sin(player.angle) * player.r;
+    spawnBurst(px, py, '#ffb74d', 14);
+  }
+
+  // --- Spawning ---
+  function spawnHazard() {
+    const roll = Math.random();
+    if (roll < 0.62) {
+      // Rim Arc Barrier (laser gate attached to the rotating ring)
+      const relAngle = Math.random() * Math.PI * 2;
+      hazards.push({
+        type: 'barrier',
+        relAngle,
+        height: 36 + Math.random() * 18,
+        life: 11,
+        passed: false
+      });
+    } else {
+      // Interior Meteorite
+      const spawnAngle = Math.random() * Math.PI * 2;
+      const speed = (95 + Math.random() * 85) * (1 + difficulty * 0.08);
+      const targetAngle = spawnAngle + Math.PI + (Math.random() - 0.5) * 1.1;
+      hazards.push({
+        type: 'meteor',
+        x: cx + Math.cos(spawnAngle) * (ringRadius * 0.92),
+        y: cy + Math.sin(spawnAngle) * (ringRadius * 0.92),
+        vx: Math.cos(targetAngle) * speed,
+        vy: Math.sin(targetAngle) * speed,
+        radius: 11 + Math.random() * 9,
+        rot: Math.random() * Math.PI * 2,
+        vRot: (Math.random() - 0.5) * 4,
+        life: 8
+      });
+    }
+  }
+
+  function spawnCollectible() {
+    const isCorona = isEclipse ? Math.random() < 0.72 : Math.random() < 0.25;
+    const relAngle = Math.random() * Math.PI * 2;
+    const radialOffset = isCorona ? 26 + Math.random() * (ringRadius * 0.42) : 18 + Math.random() * 45;
+    collectibles.push({
+      type: isCorona ? 'corona' : 'energy',
+      relAngle,
+      r: ringRadius - radialOffset,
+      radius: isCorona ? 11 : 9,
+      pulse: Math.random() * Math.PI * 2,
+      life: 12
+    });
+  }
+
+  function spawnBurst(x, y, color, count = 10) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 40 + Math.random() * 150;
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        life: 0.35 + Math.random() * 0.35,
+        maxLife: 0.7,
+        size: 2 + Math.random() * 3,
+        color
+      });
+    }
+  }
+
+  function addPopup(x, y, text, color = '#ffd180') {
+    popups.push({ x, y, text, color, life: 0.9, maxLife: 0.9 });
+  }
+
+  // --- Update Loop ---
+  function update(dt) {
+    // Difficulty & Score
+    difficulty += dt * 0.025;
+    ringSpeed = 0.42 + Math.min(0.65, (difficulty - 1) * 0.14);
+    ringAngle += ringSpeed * dt;
+    score += dt * 15 * combo;
+
+    if (comboTimer > 0) {
+      comboTimer -= dt;
+      if (comboTimer <= 0) combo = 1;
+    }
+
+    // Eclipse Cycle
+    phaseTimeLeft -= dt;
+    if (phaseTimeLeft <= 0) {
+      isEclipse = !isEclipse;
+      phaseTimeLeft = isEclipse ? ECLIPSE_DURATION : SOLAR_DURATION;
+      if (!isEclipse) {
+        eclipsesSurvived++;
+        score += 150 * combo;
+        addPopup(cx, cy - 60, 'ECLIPSE SURVIVED +150', '#b388ff');
+      }
+      sfx.eclipseShift(isEclipse);
+    }
+
+    const targetBlend = isEclipse ? 1 : 0;
+    eclipseBlend += (targetBlend - eclipseBlend) * Math.min(1, dt * 2.2);
+
+    // Screen Shake
+    if (shakeTime > 0) shakeTime -= dt;
+
+    // Player Movement
+    const left = keys['KeyA'] || keys['ArrowLeft'];
+    const right = keys['KeyD'] || keys['ArrowRight'];
+    const up = keys['KeyW'] || keys['ArrowUp'] || keys['Space'];
+
+    let moveDir = 0;
+    if (left) moveDir -= 1;
+    if (right) moveDir += 1;
+    if (moveDir !== 0) player.facing = moveDir;
+
+    const dashMult = player.dashTimer > 0 ? 2.3 : 1;
+    if (player.dashTimer > 0) player.dashTimer -= dt;
+    if (player.invulnTimer > 0) player.invulnTimer -= dt;
+
+    // Energy regeneration in Solar Phase, drain slightly if using thrusters
+    if (!isEclipse) {
+      player.energy = Math.min(100, player.energy + dt * 12);
+    } else {
+      player.energy = Math.min(100, player.energy + dt * 3);
+    }
+
+    const angularSpeed = (2.15 * dashMult) * (player.onRim ? 1 : 0.85);
+    player.angle += (moveDir * angularSpeed + ringSpeed * (player.onRim ? 1 : 0.25)) * dt;
+
+    // Radial physics (Centrifugal pull outward toward rim)
+    player.thrusterOn = false;
+    if (!player.onRim) {
+      if (up && player.energy > 0) {
+        player.vr -= 460 * dt; // thruster pushes inward
+        player.energy = Math.max(0, player.energy - dt * 18);
+        player.thrusterOn = true;
+      }
+      // Centrifugal acceleration outward
+      player.vr += 540 * dt;
+      player.r += player.vr * dt;
+
+      // Prevent hitting the central sun/moon core
+      const minR = 56;
+      if (player.r < minR) {
+        player.r = minR;
+        player.vr = Math.max(0, player.vr * -0.4);
+      }
+
+      // Land back on rim
+      if (player.r >= ringRadius) {
+        player.r = ringRadius;
+        player.vr = 0;
+        player.onRim = true;
+      }
+    } else {
+      player.r = ringRadius;
+    }
+
+    const px = cx + Math.cos(player.angle) * player.r;
+    const py = cy + Math.sin(player.angle) * player.r;
+
+    if (player.thrusterOn && Math.random() < 0.65) {
+      particles.push({
+        x: px,
+        y: py,
+        vx: Math.cos(player.angle) * 60 + (Math.random() - 0.5) * 40,
+        vy: Math.sin(player.angle) * 60 + (Math.random() - 0.5) * 40,
+        life: 0.25,
+        maxLife: 0.25,
+        size: 3,
+        color: '#40c4ff'
+      });
+    }
+
+    // Spawn Hazards & Collectibles
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) {
+      spawnHazard();
+      spawnTimer = Math.max(0.55, 1.75 - difficulty * 0.12);
+    }
+
+    collectibleTimer -= dt;
+    if (collectibleTimer <= 0) {
+      spawnCollectible();
+      collectibleTimer = isEclipse ? 0.85 : 1.35;
+    }
+
+    // Update Hazards & Collisions
+    for (let i = hazards.length - 1; i >= 0; i--) {
+      const h = hazards[i];
+      h.life -= dt;
+      if (h.life <= 0) {
+        hazards.splice(i, 1);
+        continue;
+      }
+
+      if (h.type === 'barrier') {
+        const worldAngle = ringAngle + h.relAngle;
+        const bx = cx + Math.cos(worldAngle) * (ringRadius - h.height * 0.5);
+        const by = cy + Math.sin(worldAngle) * (ringRadius - h.height * 0.5);
+        const dist = Math.hypot(px - bx, py - by);
+        if (dist < 22 && player.invulnTimer <= 0) {
+          damagePlayer(24, px, py);
+          hazards.splice(i, 1);
+        }
+      } else if (h.type === 'meteor') {
+        h.x += h.vx * dt;
+        h.y += h.vy * dt;
+        h.rot += h.vRot * dt;
+        const dist = Math.hypot(px - h.x, py - h.y);
+        if (dist < h.radius + 13 && player.invulnTimer <= 0) {
+          damagePlayer(20, px, py);
+          spawnBurst(h.x, h.y, '#ff6b6b', 14);
+          hazards.splice(i, 1);
+        }
+      }
+    }
+
+    // Update Collectibles
+    for (let i = collectibles.length - 1; i >= 0; i--) {
+      const c = collectibles[i];
+      c.life -= dt;
+      c.pulse += dt * 4;
+      if (c.life <= 0) {
+        collectibles.splice(i, 1);
+        continue;
+      }
+
+      const worldAngle = ringAngle + c.relAngle;
+      const itemX = cx + Math.cos(worldAngle) * c.r;
+      const itemY = cy + Math.sin(worldAngle) * c.r;
+      const dist = Math.hypot(px - itemX, py - itemY);
+
+      if (dist < c.radius + 18) {
+        if (c.type === 'corona') {
+          shardsCollected++;
+          combo = Math.min(8, combo + 1);
+          comboTimer = 5.5;
+          const pts = 100 * combo;
+          score += pts;
+          player.energy = Math.min(100, player.energy + 18);
+          addPopup(itemX, itemY, `+${pts}`, '#ffd180');
+          spawnBurst(itemX, itemY, '#ffd180', 12);
+          sfx.pickup(true);
+        } else {
+          player.energy = Math.min(100, player.energy + 30);
+          player.hull = Math.min(100, player.hull + 8);
+          score += 40 * combo;
+          addPopup(itemX, itemY, '+ENERGY', '#40c4ff');
+          spawnBurst(itemX, itemY, '#40c4ff', 10);
+          sfx.pickup(false);
+        }
+        collectibles.splice(i, 1);
+      }
+    }
+
+    // Update Particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    // Update Popups
+    for (let i = popups.length - 1; i >= 0; i--) {
+      const pop = popups[i];
+      pop.y -= 28 * dt;
+      pop.life -= dt;
+      if (pop.life <= 0) popups.splice(i, 1);
+    }
+
+    updateHUD();
+  }
+
+  function damagePlayer(amount, x, y) {
+    player.hull = Math.max(0, player.hull - amount);
+    player.invulnTimer = 1.0;
+    combo = 1;
+    comboTimer = 0;
+    shakeTime = 0.25;
+    shakeIntensity = 9;
+    sfx.hit();
+    spawnBurst(x, y, '#ff5252', 18);
+    addPopup(x, y, `-${amount} HULL`, '#ff5252');
+    if (player.hull <= 0) {
+      gameOver();
+    }
+  }
+
+  function updateHUD() {
+    scoreVal.textContent = Math.floor(score).toLocaleString();
+    comboVal.textContent = `x${combo}`;
+    bestVal.textContent = Math.max(bestScore, Math.floor(score)).toLocaleString();
+    hullBar.style.width = `${player.hull}%`;
+    energyBar.style.width = `${player.energy}%`;
+
+    phaseTimer.textContent = `${Math.ceil(phaseTimeLeft)}s`;
+    if (isEclipse) {
+      eclipseIndicator.className = 'phase-eclipse';
+      phaseText.textContent = 'TOTALITY ECLIPSE';
+    } else {
+      eclipseIndicator.className = 'phase-sun';
+      phaseText.textContent = 'SOLAR PHASE';
+    }
+  }
+
+  // --- Render Loop ---
+  function render() {
+    ctx.save();
+
+    // Screen Shake
+    if (shakeTime > 0) {
+      const sx = (Math.random() - 0.5) * shakeIntensity;
+      const sy = (Math.random() - 0.5) * shakeIntensity;
+      ctx.translate(sx, sy);
+    }
+
+    // Background
+    const bgGrad = ctx.createRadialGradient(cx, cy, 40, cx, cy, Math.max(width, height) * 0.75);
+    bgGrad.addColorStop(0, isEclipse ? '#0c081c' : '#10182b');
+    bgGrad.addColorStop(1, '#04060c');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    // Stars
+    const nowSec = performance.now() * 0.001;
+    for (const s of stars) {
+      const tw = 0.55 + 0.45 * Math.sin(nowSec * 2 + s.twinkle);
+      ctx.fillStyle = `rgba(220, 235, 255, ${s.alpha * tw})`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Central Eclipse Sun / Moon
+    drawEclipseCore();
+
+    // Centrifuge Ring
+    drawCentrifugeRing();
+
+    // Collectibles
+    for (const c of collectibles) {
+      const worldAngle = ringAngle + c.relAngle;
+      const ix = cx + Math.cos(worldAngle) * c.r;
+      const iy = cy + Math.sin(worldAngle) * c.r;
+      const rPulse = c.radius + Math.sin(c.pulse) * 2;
+
+      ctx.save();
+      ctx.translate(ix, iy);
+      if (c.type === 'corona') {
+        ctx.shadowColor = '#ffb74d';
+        ctx.shadowBlur = 14;
+        ctx.fillStyle = '#ffd180';
+        ctx.beginPath();
+        for (let k = 0; k < 4; k++) {
+          const a = (k * Math.PI) / 2 + c.pulse * 0.3;
+          ctx.lineTo(Math.cos(a) * rPulse, Math.sin(a) * rPulse);
+          ctx.lineTo(Math.cos(a + Math.PI / 4) * (rPulse * 0.45), Math.sin(a + Math.PI / 4) * (rPulse * 0.45));
+        }
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.shadowColor = '#40c4ff';
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = '#40c4ff';
+        ctx.beginPath();
+        ctx.arc(0, 0, rPulse, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Hazards
+    for (const h of hazards) {
+      if (h.type === 'barrier') {
+        const worldAngle = ringAngle + h.relAngle;
+        const x1 = cx + Math.cos(worldAngle) * ringRadius;
+        const y1 = cy + Math.sin(worldAngle) * ringRadius;
+        const x2 = cx + Math.cos(worldAngle) * (ringRadius - h.height);
+        const y2 = cy + Math.sin(worldAngle) * (ringRadius - h.height);
+
+        ctx.save();
+        ctx.strokeStyle = '#ff5252';
+        ctx.shadowColor = '#ff1744';
+        ctx.shadowBlur = 14;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (h.type === 'meteor') {
+        ctx.save();
+        ctx.translate(h.x, h.y);
+        ctx.rotate(h.rot);
+        ctx.fillStyle = '#78909c';
+        ctx.strokeStyle = '#ff7043';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let k = 0; k < 7; k++) {
+          const a = (k / 7) * Math.PI * 2;
+          const rad = h.radius * (k % 2 === 0 ? 1 : 0.72);
+          if (k === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+          else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // Player Vehicle
+    if (gameState !== 'start') {
+      drawPlayer();
+    }
+
+    // Particles
+    for (const p of particles) {
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Floating Popups
+    ctx.font = 'bold 13px Segoe UI, sans-serif';
+    ctx.textAlign = 'center';
+    for (const pop of popups) {
+      ctx.globalAlpha = Math.max(0, pop.life / pop.maxLife);
+      ctx.fillStyle = pop.color;
+      ctx.fillText(pop.text, pop.x, pop.y);
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.restore();
+  }
+
+  function drawEclipseCore() {
+    const sunR = 36;
+    // Corona glow
+    const glowR = sunR * (2.3 + eclipseBlend * 0.9);
+    const corona = ctx.createRadialGradient(cx, cy, sunR * 0.7, cx, cy, glowR);
+    corona.addColorStop(0, `rgba(255, 183, 77, ${0.85 - eclipseBlend * 0.2})`);
+    corona.addColorStop(0.5, `rgba(255, 111, 0, ${0.35 + eclipseBlend * 0.25})`);
+    corona.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = corona;
+    ctx.beginPath();
+    ctx.arc(cx, cy, glowR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sun disc
+    ctx.fillStyle = '#ff9800';
+    ctx.beginPath();
+    ctx.arc(cx, cy, sunR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Moon disc sliding over sun during eclipse
+    const moonOffset = (1 - eclipseBlend) * (sunR * 2.2);
+    ctx.fillStyle = '#070a14';
+    ctx.beginPath();
+    ctx.arc(cx + moonOffset, cy, sunR * 0.97, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawCentrifugeRing() {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(ringAngle);
+
+    // Outer structural ring
+    ctx.strokeStyle = isEclipse ? 'rgba(149, 117, 205, 0.45)' : 'rgba(100, 181, 246, 0.5)';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.arc(0, 0, ringRadius + 6, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Inner track
+    ctx.strokeStyle = isEclipse ? '#7c4dff' : '#40c4ff';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, ringRadius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Structural ribs
+    const ribs = 16;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < ribs; i++) {
+      const a = (i / ribs) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * ringRadius, Math.sin(a) * ringRadius);
+      ctx.lineTo(Math.cos(a) * (ringRadius + 16), Math.sin(a) * (ringRadius + 16));
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  function drawPlayer() {
+    const px = cx + Math.cos(player.angle) * player.r;
+    const py = cy + Math.sin(player.angle) * player.r;
+
+    ctx.save();
+    ctx.translate(px, py);
+    // Align vehicle tangent to the ring
+    ctx.rotate(player.angle + Math.PI / 2);
+
+    // Headlight cone during Eclipse
+    if (eclipseBlend > 0.15) {
+      ctx.save();
+      ctx.globalAlpha = eclipseBlend * 0.32;
+      const cone = ctx.createLinearGradient(0, 0, player.facing * 150, -30);
+      cone.addColorStop(0, '#fff59d');
+      cone.addColorStop(1, 'rgba(255, 245, 157, 0)');
+      ctx.fillStyle = cone;
+      ctx.beginPath();
+      ctx.moveTo(0, -8);
+      ctx.lineTo(player.facing * 150, -45);
+      ctx.lineTo(player.facing * 150, 15);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Blink when invulnerable
+    if (player.invulnTimer > 0 && Math.floor(player.invulnTimer * 16) % 2 === 0) {
+      ctx.globalAlpha = 0.45;
+    }
+
+    // Rover body
+    ctx.fillStyle = player.dashTimer > 0 ? '#ffb74d' : '#e6edf7';
+    ctx.strokeStyle = '#40c4ff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-14, -14, 28, 12, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // Canopy
+    ctx.fillStyle = '#29b6f6';
+    ctx.beginPath();
+    ctx.arc(player.facing * 4, -14, 5, Math.PI, 0);
+    ctx.fill();
+
+    // Wheels
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.arc(-8, -2, 4, 0, Math.PI * 2);
+    ctx.arc(8, -2, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  // --- Main Loop ---
+  function loop(timestamp) {
+    if (!lastTime) lastTime = timestamp;
+    const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+    lastTime = timestamp;
+
+    if (gameState === 'playing') {
+      update(dt);
+    }
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  requestAnimationFrame(loop);
+})();
