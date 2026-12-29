@@ -598,13 +598,20 @@
       }
     }
 
-    // Update Penumbra Shadow Zones
+    // Update Penumbra Shadow Zones & check platform overlap
     inPenumbra = false;
+    for (const plat of platforms) plat.inPenumbra = false;
     for (const pen of penumbras) {
       pen.angle += pen.speed * dt;
       const diff = Math.atan2(Math.sin(player.angle - pen.angle), Math.cos(player.angle - pen.angle));
       if (Math.abs(diff) <= pen.span * 0.5) {
         inPenumbra = true;
+      }
+      for (const plat of platforms) {
+        const pDiff = Math.atan2(Math.sin(plat.angle - pen.angle), Math.cos(plat.angle - pen.angle));
+        if (Math.abs(pDiff) <= (pen.span + plat.span) * 0.4) {
+          plat.inPenumbra = true;
+        }
       }
     }
 
@@ -637,9 +644,10 @@
       : (player.currentPlatform ? player.currentPlatform.speed : ringSpeed * 0.25);
     player.angle += (player.vAngle + platformSpin) * dt;
 
-    // Rotate & update inner circular platforms (including unstable tiles)
+    // Rotate & update inner circular platforms (including unstable tiles & penumbra drag)
     for (const plat of platforms) {
-      plat.angle += plat.speed * dt;
+      const spinMult = plat.inPenumbra ? 0.55 : 1.0;
+      plat.angle += plat.speed * spinMult * dt;
       if (plat.unstable) {
         if (plat.crumbled) {
           plat.respawnTimer -= dt;
