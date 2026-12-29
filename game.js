@@ -377,6 +377,10 @@
     objLabel.textContent = 'LVL 1 ORES:';
     objQuantum.classList.add('hidden');
     initPlatforms();
+    penumbras = [
+      { angle: 0, span: 0.75, speed: 0.28 },
+      { angle: Math.PI, span: 0.65, speed: -0.22 }
+    ];
     alignmentsDone = 0;
     alignmentTargetAngle = Math.PI * 1.5;
     oreObjectiveComplete = false;
@@ -420,6 +424,7 @@
       { angle: Math.PI * 0.5, span: 0.38, rFactor: 0.46, speed: 0.55, unstable: true, triggered: false, crumbleTimer: 2.0, crumbled: false, respawnTimer: 0 },
       { angle: Math.PI * 1.5, span: 0.38, rFactor: 0.46, speed: 0.55, unstable: true, triggered: false, crumbleTimer: 2.0, crumbled: false, respawnTimer: 0 }
     ];
+    penumbras.push({ angle: Math.PI * 0.5, span: 0.85, speed: 0.42 });
     addPopup(cx, cy - 45, 'LEVEL 2: EXPANDED OBSERVATORY!', '#69f0ae');
     sfx.eclipseShift(false);
   }
