@@ -138,6 +138,8 @@
 
   // Entities
   let stars = [];
+  let nebulae = [];
+  let platforms = [];
   let particles = [];
   let popups = [];
   let hazards = [];
@@ -181,6 +183,24 @@
     }
 
     initStars();
+    initNebulae();
+    initPlatforms();
+  }
+
+  function initNebulae() {
+    nebulae = [
+      { x: width * 0.2, y: height * 0.25, r: Math.max(width, height) * 0.35, color: 'rgba(68, 138, 255, 0.08)' },
+      { x: width * 0.8, y: height * 0.72, r: Math.max(width, height) * 0.38, color: 'rgba(124, 77, 255, 0.09)' },
+      { x: width * 0.75, y: height * 0.2, r: Math.max(width, height) * 0.25, color: 'rgba(255, 152, 0, 0.05)' }
+    ];
+  }
+
+  function initPlatforms() {
+    platforms = [
+      { angle: 0, span: 0.48, rFactor: 0.62, speed: -0.35 },
+      { angle: (Math.PI * 2) / 3, span: 0.48, rFactor: 0.62, speed: -0.35 },
+      { angle: (Math.PI * 4) / 3, span: 0.48, rFactor: 0.62, speed: -0.35 }
+    ];
   }
 
   function initStars() {
@@ -468,8 +488,31 @@
         player.thrusterOn = true;
       }
       // Centrifugal acceleration outward
+      const prevR = player.r;
       player.vr += 540 * dt;
       player.r += player.vr * dt;
+
+      // Check landing on inner circular platforms
+      if (player.vr > 0) {
+        for (const plat of platforms) {
+          const platR = ringRadius * plat.rFactor;
+          if (prevR <= platR && player.r >= platR) {
+            const diff = Math.atan2(Math.sin(player.angle - plat.angle), Math.cos(player.angle - plat.angle));
+            if (Math.abs(diff) <= plat.span * 0.5) {
+              player.r = platR;
+              player.vr = -210; // bounce/boost off circular platform
+              sfx.jump();
+              spawnBurst(
+                cx + Math.cos(player.angle) * player.r,
+                cy + Math.sin(player.angle) * player.r,
+                '#82b1ff',
+                8
+              );
+              break;
+            }
+          }
+        }
+      }
 
       // Prevent hitting the central sun/moon core
       const minR = 56;
@@ -486,6 +529,11 @@
       }
     } else {
       player.r = ringRadius;
+    }
+
+    // Rotate inner circular platforms
+    for (const plat of platforms) {
+      plat.angle += plat.speed * dt;
     }
 
     const px = cx + Math.cos(player.angle) * player.r;
@@ -649,12 +697,20 @@
       ctx.translate(sx, sy);
     }
 
-    // Background
+    // Space-themed Background & Nebulae
     const bgGrad = ctx.createRadialGradient(cx, cy, 40, cx, cy, Math.max(width, height) * 0.75);
     bgGrad.addColorStop(0, isEclipse ? '#0c081c' : '#10182b');
     bgGrad.addColorStop(1, '#04060c');
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
+
+    for (const n of nebulae) {
+      const nGrad = ctx.createRadialGradient(n.x, n.y, 10, n.x, n.y, n.r);
+      nGrad.addColorStop(0, n.color);
+      nGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = nGrad;
+      ctx.fillRect(0, 0, width, height);
+    }
 
     // Stars
     const nowSec = performance.now() * 0.001;
@@ -666,11 +722,16 @@
       ctx.fill();
     }
 
+    // Observatory Dome & Outer Collector Rings
+    drawObservatoryDome();
+    drawOuterCollectorRings(nowSec);
+
     // Central Eclipse Sun / Moon
     drawEclipseCore();
 
-    // Centrifuge Ring
+    // Centrifuge Ring & Inner Circular Platforms
     drawCentrifugeRing();
+    drawCircularPlatforms();
 
     // Collectibles
     for (const c of collectibles) {
@@ -769,6 +830,89 @@
     }
     ctx.globalAlpha = 1;
 
+    ctx.restore();
+  }
+
+  function drawObservatoryDome() {
+    const domeR = ringRadius + 58;
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    // Translucent glass dome tint
+    const domeGrad = ctx.createRadialGradient(0, 0, ringRadius * 0.4, 0, 0, domeR);
+    domeGrad.addColorStop(0, 'rgba(30, 50, 90, 0.03)');
+    domeGrad.addColorStop(1, isEclipse ? 'rgba(90, 60, 160, 0.14)' : 'rgba(64, 196, 255, 0.1)');
+    ctx.fillStyle = domeGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, domeR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Geodesic dome ribs
+    ctx.strokeStyle = 'rgba(130, 177, 255, 0.12)';
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * 52, Math.sin(a) * 52);
+      ctx.lineTo(Math.cos(a) * domeR, Math.sin(a) * domeR);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = 'rgba(130, 177, 255, 0.22)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, domeR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawOuterCollectorRings(nowSec) {
+    const rings = [
+      { r: ringRadius + 28, speed: -0.18, nodes: 12, color: isEclipse ? '#b388ff' : '#ffb74d' },
+      { r: ringRadius + 44, speed: 0.12, nodes: 8, color: isEclipse ? '#7c4dff' : '#40c4ff' }
+    ];
+
+    for (const cr of rings) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(nowSec * cr.speed);
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+      ctx.setLineDash([12, 10]);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, cr.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Collector panels
+      ctx.fillStyle = cr.color;
+      for (let i = 0; i < cr.nodes; i++) {
+        const a = (i / cr.nodes) * Math.PI * 2;
+        ctx.save();
+        ctx.rotate(a);
+        ctx.fillRect(cr.r - 4, -2, 8, 4);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawCircularPlatforms() {
+    ctx.save();
+    ctx.translate(cx, cy);
+    for (const plat of platforms) {
+      const r = ringRadius * plat.rFactor;
+      const startA = plat.angle - plat.span * 0.5;
+      const endA = plat.angle + plat.span * 0.5;
+
+      ctx.strokeStyle = isEclipse ? '#b388ff' : '#69f0ae';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, 0, r, startA, endA);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
