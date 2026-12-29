@@ -622,8 +622,16 @@
         player.vr = Math.max(0, player.vr * -0.4);
       }
 
-      // Land back on rim
+      // Land back on rim / outer collector boundary
       if (player.r >= ringRadius) {
+        if (player.vr > 240) {
+          spawnBurst(
+            cx + Math.cos(player.angle) * ringRadius,
+            cy + Math.sin(player.angle) * ringRadius,
+            '#40c4ff',
+            8
+          );
+        }
         player.r = ringRadius;
         player.vr = 0;
         player.onRim = true;
