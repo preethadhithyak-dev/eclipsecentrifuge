@@ -57,20 +57,39 @@
 
     <!-- Start Screen -->
     <div id="startScreen" class="overlay">
-      <div class="panel">
+      <div class="panel start-panel">
+        <button id="startMuteBtn" class="start-sound-btn" title="Toggle Sound (M)">
+          <span id="startSoundIcon">🔊</span>
+          <span id="startSoundLabel">SOUND: ON</span>
+        </button>
+
         <div class="eclipse-logo">
+          <div class="sun-corona"></div>
           <div class="sun-ring"></div>
           <div class="moon-disc"></div>
         </div>
+
+        <div class="title-badge">ORBITAL SURVIVAL</div>
         <h1>ECLIPSE CENTRIFUGE</h1>
-        <p class="subtitle">Pilot your orbital rover inside a rotating space-station ring. Survive solar flares and harvest Corona Shards during totality.</p>
-        <div class="controls-grid">
-          <div><kbd>A</kbd> <kbd>D</kbd> or <kbd>◀</kbd> <kbd>▶</kbd><span>Drive / Steer</span></div>
-          <div><kbd>W</kbd> / <kbd>SPACE</kbd><span>Jump &amp; Thruster</span></div>
-          <div><kbd>S</kbd> / <kbd>▼</kbd><span>Mag-Slam to Rim</span></div>
-          <div><kbd>SHIFT</kbd><span>Overdrive Dash</span></div>
+        <p class="subtitle">
+          Pilot your orbital rover inside a rotating space-station ring. Dodge laser barriers and meteorites, recharge in sunlight, and harvest <strong>Corona Shards</strong> during totality.
+        </p>
+
+        <div class="instructions-box">
+          <div class="instructions-title">FLIGHT CONTROLS &amp; SURVIVAL</div>
+          <div class="controls-grid">
+            <div><kbd>A</kbd> <kbd>D</kbd> / <kbd>◀</kbd> <kbd>▶</kbd><span>Drive &amp; Steer</span></div>
+            <div><kbd>W</kbd> / <kbd>SPACE</kbd><span>Jump &amp; Thruster</span></div>
+            <div><kbd>S</kbd> / <kbd>▼</kbd><span>Mag-Slam to Rim</span></div>
+            <div><kbd>SHIFT</kbd><span>Overdrive Dash</span></div>
+          </div>
+          <div class="tips-row">
+            <span>☀️ <strong>Solar Phase:</strong> Recharges Energy</span>
+            <span>🌑 <strong>Totality:</strong> Bonus Corona Shards</span>
+          </div>
         </div>
-        <button id="startBtn" class="primary-btn">LAUNCH ROVER</button>
+
+        <button id="startBtn" class="primary-btn play-btn">▶ PLAY NOW</button>
       </div>
     </div>
 

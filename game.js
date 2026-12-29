@@ -25,6 +25,9 @@
   const restartBtn = document.getElementById('restartBtn');
   const muteBtn = document.getElementById('muteBtn');
   const pauseBtn = document.getElementById('pauseBtn');
+  const startMuteBtn = document.getElementById('startMuteBtn');
+  const startSoundIcon = document.getElementById('startSoundIcon');
+  const startSoundLabel = document.getElementById('startSoundLabel');
 
   const finalScoreEl = document.getElementById('finalScore');
   const finalBestEl = document.getElementById('finalBest');
@@ -244,10 +247,13 @@
     else if (gameState === 'paused') resumeGame();
   });
   muteBtn.addEventListener('click', toggleMute);
+  startMuteBtn.addEventListener('click', toggleMute);
 
   function toggleMute() {
     sfx.muted = !sfx.muted;
     muteBtn.textContent = sfx.muted ? '🔇' : '🔊';
+    startSoundIcon.textContent = sfx.muted ? '🔇' : '🔊';
+    startSoundLabel.textContent = sfx.muted ? 'SOUND: OFF' : 'SOUND: ON';
   }
 
   function startGame() {
